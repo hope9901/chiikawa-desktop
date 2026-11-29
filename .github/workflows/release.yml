@@ -76,11 +76,22 @@ jobs:
           } catch { Write-Warning "Screenshot failed: $_" }
 
           $alive = -not $p.HasExited
+
+          # Second launch while the first is running must NOT exit silently:
+          # it should show the "already running" dialog (process stays alive) and log it.
+          $p2 = Start-Process -FilePath "dist/ChiikawaDesktop-Windows-x64.exe" -PassThru
+          Start-Sleep -Seconds 8
+          $secondAlive = -not $p2.HasExited
+          if ($secondAlive) { Stop-Process -Id $p2.Id -Force }
           if ($alive) { Stop-Process -Id $p.Id -Force }
-          if (Test-Path $startup) { Copy-Item $startup smoke/windows-startup.log; Get-Content $startup } else { Write-Warning "startup.log missing" }
+
+          if (Test-Path $startup) { Copy-Item $startup smoke/windows-startup.log; Get-Content $startup } else { throw "startup.log missing" }
           if (Test-Path $log) { Get-Content $log; throw "App reported an error (see log above)." }
           if (-not $alive) { throw "App exited early with code $($p.ExitCode)." }
-          Write-Host "EXE started and stayed alive for 25s without errors."
+          $text = Get-Content $startup -Raw
+          if ($text -notmatch "Overlay window loaded") { throw "Overlay window never loaded." }
+          if (-not $secondAlive -or $text -notmatch "\[Already running\]") { throw "Second launch did not show the already-running prompt." }
+          Write-Host "EXE started, overlay loaded, and a second launch showed the already-running prompt."
 
       - uses: actions/upload-artifact@v4
         if: always()
