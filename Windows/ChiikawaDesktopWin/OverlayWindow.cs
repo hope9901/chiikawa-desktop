@@ -91,6 +91,18 @@ public sealed class OverlayWindow : Window
         }
 
         _timer.Start();
+
+        DiagnosticsLog.Write("Display", DiagnosticsLog.DescribeDisplay(this));
+        DiagnosticsLog.Write("World at startup", DiagnosticsLog.DescribeWorld(_windowTracker.PollPlatforms(force: true), Characters));
+
+        // Snapshot again once characters have fallen to the floor.
+        var snapshot = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        snapshot.Tick += (_, _) =>
+        {
+            snapshot.Stop();
+            DiagnosticsLog.Write("World after 5s", DiagnosticsLog.DescribeWorld(_windowTracker.CachedPlatforms, Characters));
+        };
+        snapshot.Start();
     }
 
     public bool IsCharacterActive(string id) => Characters.Any(c => c.Profile.Id == id);

@@ -1,22 +1,44 @@
 #!/bin/zsh
+# Builds ChiikawaDesktop.app for macOS.
+#
+#   ./build_app.sh                 # universal app (Apple Silicon + Intel) next to this script
+#   ARCHS=arm64 ./build_app.sh     # single architecture (faster local builds)
+#
+# Optional env: APP_BUNDLE (output path), MIN_MACOS (default 13.0), APP_VERSION.
 set -euo pipefail
 
-PROJECT_DIR="/Users/hyg/Desktop/project/chiikawa-desktop"
-APP_BUNDLE="$PROJECT_DIR/ChiikawaDesktop.app"
+PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_BUNDLE="${APP_BUNDLE:-$PROJECT_DIR/ChiikawaDesktop.app}"
+MIN_MACOS="${MIN_MACOS:-13.0}"
+ARCH_LIST=(${=ARCHS:-arm64 x86_64})
+APP_VERSION="${APP_VERSION:-$(tr -d '[:space:]' < "$PROJECT_DIR/VERSION" 2>/dev/null || echo 0.0.0)}"
+BUILD_DIR="$PROJECT_DIR/.build/app"
 
-echo "🔨 Compiling ChiikawaDesktop (Release -O)..."
-swiftc \
-  -module-cache-path /tmp/swift-module-cache \
-  -target arm64-apple-macosx14.0 \
-  -O \
-  "$PROJECT_DIR"/Sources/ChiikawaDesktop/*.swift \
-  -o "$PROJECT_DIR/ChiikawaDesktop"
+rm -rf "$BUILD_DIR"
+mkdir -p "$BUILD_DIR"
 
-mkdir -p "$APP_BUNDLE/Contents/MacOS"
-mkdir -p "$APP_BUNDLE/Contents/Resources"
+SLICES=()
+for arch in "${ARCH_LIST[@]}"; do
+  echo "🔨 Compiling ChiikawaDesktop $APP_VERSION ($arch, macOS $MIN_MACOS+, -O)..."
+  swiftc \
+    -module-cache-path "$BUILD_DIR/module-cache-$arch" \
+    -target "$arch-apple-macosx$MIN_MACOS" \
+    -O \
+    "$PROJECT_DIR"/Sources/ChiikawaDesktop/*.swift \
+    -o "$BUILD_DIR/ChiikawaDesktop-$arch"
+  SLICES+=("$BUILD_DIR/ChiikawaDesktop-$arch")
+done
 
-cp "$PROJECT_DIR/ChiikawaDesktop" "$APP_BUNDLE/Contents/MacOS/ChiikawaDesktop"
-rm -rf "$APP_BUNDLE/Contents/Resources/spec" "$APP_BUNDLE/Contents/Resources/assets"
+if (( ${#SLICES[@]} > 1 )); then
+  lipo -create -output "$BUILD_DIR/ChiikawaDesktop" "${SLICES[@]}"
+else
+  cp "${SLICES[1]}" "$BUILD_DIR/ChiikawaDesktop"
+fi
+
+rm -rf "$APP_BUNDLE"
+mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
+
+cp "$BUILD_DIR/ChiikawaDesktop" "$APP_BUNDLE/Contents/MacOS/ChiikawaDesktop"
 cp -R "$PROJECT_DIR/spec" "$APP_BUNDLE/Contents/Resources/spec"
 rsync -a \
   --exclude='.DS_Store' \
@@ -27,7 +49,7 @@ rsync -a \
   --exclude='*.mp4' \
   "$PROJECT_DIR/assets/" "$APP_BUNDLE/Contents/Resources/assets/"
 
-cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
+cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -38,20 +60,27 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <string>com.chiikawa.desktop</string>
     <key>CFBundleName</key>
     <string>ChiikawaDesktop</string>
+    <key>CFBundleDisplayName</key>
+    <string>ChiikawaDesktop</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.5.2</string>
+    <string>$APP_VERSION</string>
+    <key>CFBundleVersion</key>
+    <string>$APP_VERSION</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>$MIN_MACOS</string>
     <key>LSUIElement</key>
     <true/>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>
 </plist>
-EOF
+PLIST
 
-# Remove extended quarantine/provenance attributes and apply a stable ad-hoc code signature
+# Remove quarantine/provenance attributes and apply a stable ad-hoc code signature
+# (required for arm64 code; keeps the bundle identity stable for macOS permissions).
 xattr -cr "$APP_BUNDLE" 2>/dev/null || true
-codesign --force --deep --sign - --identifier "com.chiikawa.desktop" "$APP_BUNDLE" 2>/dev/null || true
+codesign --force --deep --sign - --identifier "com.chiikawa.desktop" "$APP_BUNDLE"
 
-echo "✅ Built $APP_BUNDLE and $PROJECT_DIR/ChiikawaDesktop"
+echo "✅ Built $APP_BUNDLE ($(lipo -archs "$APP_BUNDLE/Contents/MacOS/ChiikawaDesktop"))"

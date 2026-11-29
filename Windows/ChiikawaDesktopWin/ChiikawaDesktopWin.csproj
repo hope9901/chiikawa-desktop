@@ -8,10 +8,13 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>ChiikawaDesktop</AssemblyName>
     <RootNamespace>ChiikawaDesktopWin</RootNamespace>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- DPI awareness is declared in app.manifest (the WPF way). WFAC010 is a
+         WinForms-only analyzer suggestion that does not apply to this WPF app. -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
 
-    <Version>1.5.3</Version>
+    <!-- Single version source for Windows, macOS and the release workflow: /VERSION -->
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../VERSION').Trim())</Version>
     <Product>ChiikawaDesktop</Product>
     <Description>Chiikawa desktop pet (non-profit fan project)</Description>
     <Copyright>Characters (c) Nagano. Fan-made, non-commercial.</Copyright>
