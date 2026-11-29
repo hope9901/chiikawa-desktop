@@ -43,7 +43,7 @@
 - **"Windows의 PC 보호" (SmartScreen)**: 코드 서명이 없는 개인 프로젝트라서 뜨는 안내입니다. **`추가 정보` → `실행`**을 누르면 실행됩니다.
 - **브라우저에서 다운로드가 차단될 때**: Edge/Chrome 다운로드 목록에서 `…` → **`유지`**(또는 `계속`)를 선택해 주세요.
 - **Windows 11 "스마트 앱 컨트롤"이 차단할 때**: 스마트 앱 컨트롤이 켜져 있으면 서명되지 않은 앱이 차단될 수 있습니다. `Windows 보안 → 앱 및 브라우저 컨트롤 → 스마트 앱 컨트롤 설정`에서 상태를 확인해 주세요.
-- **그래도 실행되지 않을 때**: 오류 창이 뜨거나 바로 꺼진다면 `%LOCALAPPDATA%\ChiikawaDesktop\error.log` 파일을 [Issues](https://github.com/hope9901/chiikawa-desktop/issues)에 첨부해 주세요. (탐색기 주소창에 `%LOCALAPPDATA%\ChiikawaDesktop`을 입력하면 폴더가 열립니다.)
+- **그래도 안 될 때**: 오류 창이 뜨거나 실행은 되는데 캐릭터가 안 보이면 `%LOCALAPPDATA%\ChiikawaDesktop` 폴더의 `startup.log`(실행 정보)와 `error.log`(오류가 있을 때만 생성)를 [Issues](https://github.com/hope9901/chiikawa-desktop/issues)에 첨부해 주세요. (**Win + R** → `%LOCALAPPDATA%\ChiikawaDesktop` 입력 → Enter로 폴더가 열립니다.)
 </details>
 
 <details>
@@ -53,7 +53,7 @@
 2. 메뉴에서 **`종료 (Quit)`**를 누른 뒤 `ChiikawaDesktop-Windows-x64.exe` 파일을 삭제합니다.
 3. *(선택)* 설정과 임시 파일까지 지우려면 아래 폴더를 삭제합니다.
    - `%APPDATA%\ChiikawaDesktop` (설정)
-   - `%LOCALAPPDATA%\ChiikawaDesktop` (오류 로그)
+   - `%LOCALAPPDATA%\ChiikawaDesktop` (실행·오류 로그)
    - `%TEMP%\.net\ChiikawaDesktop` (실행 시 풀린 리소스)
 </details>
 

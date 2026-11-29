@@ -67,9 +67,11 @@ public sealed class WindowTracker
         for (int idx = 0; idx < screens.Length; idx++)
         {
             var scr = screens[idx];
-            double localMinX = scr.WorkingArea.Left - vLeft;
-            double localMaxX = scr.WorkingArea.Right - vLeft;
-            double localFloorY = Math.Max(0.0, vBottom - scr.WorkingArea.Bottom);
+            // Forms.Screen is in pixels; the overlay works in DIPs.
+            var wa = scr.WorkingArea;
+            double localMinX = ScreenCoords.PxToDip(wa.Left) - vLeft;
+            double localMaxX = ScreenCoords.PxToDip(wa.Right) - vLeft;
+            double localFloorY = Math.Max(0.0, vBottom - ScreenCoords.PxToDip(wa.Bottom));
 
             segments.Add(new PlatformSegment(
                 Id: idx == 0 ? "floor" : $"floor_{idx}",
@@ -110,22 +112,25 @@ public sealed class WindowTracker
                     return true;
             }
 
-            if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT rawRect, Marshal.SizeOf<RECT>()) != 0)
-            {
-                if (!GetWindowRect(hwnd, out rawRect))
-                    return true;
-            }
+            if (!TryGetVisibleWindowRectPx(hwnd, out RECT rawRect))
+                return true;
 
-            double winLeft = rawRect.Left - vLeft;
-            double winRight = rawRect.Right - vLeft;
+            // Pixels -> DIPs (overlay / physics coordinate space).
+            double rectLeft = ScreenCoords.PxToDip(rawRect.Left);
+            double rectRight = ScreenCoords.PxToDip(rawRect.Right);
+            double rectTop = ScreenCoords.PxToDip(rawRect.Top);
+            double rectBottom = ScreenCoords.PxToDip(rawRect.Bottom);
+
+            double winLeft = rectLeft - vLeft;
+            double winRight = rectRight - vLeft;
             double winW = winRight - winLeft;
-            double winH = rawRect.Bottom - rawRect.Top;
+            double winH = rectBottom - rectTop;
 
             if (winW < _rules.MinWindowWidth || winH < _rules.MinWindowHeight)
                 return true;
 
-            double topEdgeY = vBottom - rawRect.Top;
-            double bottomEdgeY = vBottom - rawRect.Bottom;
+            double topEdgeY = vBottom - rectTop;
+            double bottomEdgeY = vBottom - rectBottom;
             double minX = Math.Max(0.0, winLeft);
             double maxX = Math.Min(vWidth, winRight);
 
@@ -174,6 +179,32 @@ public sealed class WindowTracker
 
         CachedPlatforms = segments;
         return segments;
+    }
+
+    /// Visible window frame in (system-DPI) pixels.
+    /// DWMWA_EXTENDED_FRAME_BOUNDS excludes the invisible resize borders but is always
+    /// reported in *physical* pixels, while GetWindowRect is DPI-virtualized for this
+    /// system-aware process. They agree on a single monitor; on mixed-DPI setups they
+    /// differ in scale, and then GetWindowRect is the consistent one.
+    private static bool TryGetVisibleWindowRectPx(IntPtr hwnd, out RECT rect)
+    {
+        bool hasWin = GetWindowRect(hwnd, out RECT winRect);
+        bool hasDwm = DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT dwmRect, Marshal.SizeOf<RECT>()) == 0;
+
+        if (hasDwm && hasWin)
+        {
+            int dw = Math.Abs((winRect.Right - winRect.Left) - (dwmRect.Right - dwmRect.Left));
+            int dh = Math.Abs((winRect.Bottom - winRect.Top) - (dwmRect.Bottom - dwmRect.Top));
+            int dx = Math.Abs(winRect.Left - dwmRect.Left);
+            int dy = Math.Abs(winRect.Top - dwmRect.Top);
+            // Same coordinate space: only the invisible borders (a few px) differ.
+            rect = (dw <= 40 && dh <= 40 && dx <= 20 && dy <= 20) ? dwmRect : winRect;
+            return true;
+        }
+        if (hasWin) { rect = winRect; return true; }
+        if (hasDwm) { rect = dwmRect; return true; }
+        rect = default;
+        return false;
     }
 
     private static List<PlatformSegment> SliceSegment(PlatformSegment segment, List<Rect> occluders)

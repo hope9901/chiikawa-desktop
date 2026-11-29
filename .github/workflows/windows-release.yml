@@ -62,13 +62,34 @@ jobs:
         run: |
           $log = Join-Path $env:LOCALAPPDATA "ChiikawaDesktop/error.log"
           Remove-Item $log -ErrorAction SilentlyContinue
+          $startup = Join-Path $env:LOCALAPPDATA "ChiikawaDesktop/startup.log"
           $p = Start-Process -FilePath "dist/ChiikawaDesktop-Windows-x64.exe" -PassThru
           Start-Sleep -Seconds 25
+
+          # Screenshot of the whole desktop so the run shows whether characters are visible.
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+            $bmp.Save("smoke/desktop.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          } catch { Write-Warning "Screenshot failed: $_" }
+
           $alive = -not $p.HasExited
           if ($alive) { Stop-Process -Id $p.Id -Force }
+          if (Test-Path $startup) { Copy-Item $startup smoke/; Get-Content $startup } else { Write-Warning "startup.log missing" }
           if (Test-Path $log) { Get-Content $log; throw "App reported an error (see log above)." }
           if (-not $alive) { throw "App exited early with code $($p.ExitCode)." }
           Write-Host "EXE started and stayed alive for 25s without errors."
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-test
+          path: smoke/*
 
       - uses: actions/upload-artifact@v4
         with:
