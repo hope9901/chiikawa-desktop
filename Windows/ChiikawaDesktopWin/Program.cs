@@ -43,6 +43,8 @@ public static class Program
             };
             app.DispatcherUnhandledException += OnDispatcherUnhandledException;
 
+            AppResources.EnsureExtracted();
+
             DiagnosticsLog.Write("Startup", new[] { "Loading spec/assets..." });
             var specBundle = SpecBundle.LoadDefault();
             DiagnosticsLog.Write("Startup", new[] { $"Spec loaded from {specBundle.ProjectRootDirectory}", "Creating overlay window..." });

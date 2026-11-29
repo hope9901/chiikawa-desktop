@@ -28,36 +28,36 @@
     - SelfContained: the .NET 8 Desktop Runtime is bundled, so a clean Windows 10/11
       PC (which does not ship .NET 8) can run it without installing anything.
       (The previous framework-dependent EXE failed to start on PCs without the runtime.)
-    - IncludeNativeLibrariesForSelfExtract: bundles WPF native DLLs (wpfgfx_cor3 etc.).
-    - IncludeAllContentForSelfExtract: bundles spec/*.json and assets/* (sprites, songs);
-      they are extracted on first launch and AppContext.BaseDirectory points there.
+    - IncludeNativeLibrariesForSelfExtract: bundles the ~8 WPF native DLLs (wpfgfx_cor3 etc.,
+      ~10 MB); the .NET host extracts only these. Managed code runs straight from the bundle.
+    - NOT IncludeAllContentForSelfExtract: that made the host unpack ~400 files / 156 MB into
+      %TEMP% before any app code ran (minutes, or blocked, under antivirus scanning).
+    - spec/*.json and assets/* are embedded resources (below) and AppResources unpacks them
+      (~10 MB) to %LOCALAPPDATA%\ChiikawaDesktop\resources on first launch, with logging.
   -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release' And '$(RuntimeIdentifier)' != ''">
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
     <SatelliteResourceLanguages>ko;en</SatelliteResourceLanguages>
   </PropertyGroup>
 
-  <ItemGroup>
+  <!-- Development / portable (folder) builds: resources are plain files next to the EXE. -->
+  <ItemGroup Condition="'$(PublishSingleFile)' != 'true'">
     <Content Include="..\..\spec\**\*.json" Link="spec\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="..\..\assets\**\*.png" Link="assets\%(RecursiveDir)%(Filename)%(Extension)">
+    <Content Include="..\..\assets\**\*.png;..\..\assets\**\*.mp3;..\..\assets\**\*.wav;..\..\assets\**\*.m4a" Link="assets\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="..\..\assets\**\*.mp3" Link="assets\%(RecursiveDir)%(Filename)%(Extension)">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="..\..\assets\**\*.wav" Link="assets\%(RecursiveDir)%(Filename)%(Extension)">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="..\..\assets\**\*.m4a" Link="assets\%(RecursiveDir)%(Filename)%(Extension)">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
+  </ItemGroup>
+
+  <!-- Single-file EXE: resources are embedded and unpacked by AppResources.cs. -->
+  <ItemGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <EmbeddedResource Include="..\..\spec\**\*.json" LogicalName="res/spec/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="..\..\assets\**\*.png;..\..\assets\**\*.mp3;..\..\assets\**\*.wav;..\..\assets\**\*.m4a" LogicalName="res/assets/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
 
 </Project>

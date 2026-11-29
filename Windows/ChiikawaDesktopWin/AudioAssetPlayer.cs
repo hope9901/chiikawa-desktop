@@ -45,6 +45,7 @@ public sealed class AudioAssetPlayer
     {
         string[] candidateRoots =
         {
+            AppResources.Root ?? AppContext.BaseDirectory,
             AppContext.BaseDirectory,
             Directory.GetCurrentDirectory(),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."))

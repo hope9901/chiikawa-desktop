@@ -22,6 +22,7 @@
 | --- | --- | --- |
 | **Windows 10 / 11** (일반 PC) | [**ChiikawaDesktop-Windows-x64.exe**](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-Windows-x64.exe) | 대부분의 Windows PC는 이 파일 |
 | **Windows 11** (ARM 노트북) | [ChiikawaDesktop-Windows-arm64.exe](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-Windows-arm64.exe) | Snapdragon 등 ARM 프로세서 PC |
+| Windows (백신 때문에 실행이 안 될 때) | [ChiikawaDesktop-Windows-x64-portable.zip](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-Windows-x64-portable.zip) | 압축을 풀고 폴더 안의 `ChiikawaDesktop.exe` 실행 |
 | **macOS 13 이상** | [**ChiikawaDesktop-macOS.dmg**](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-macOS.dmg) | Apple Silicon / Intel Mac 공용 ([zip 버전](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-macOS.zip)) |
 
 > 모든 버전과 변경 내역은 [Releases 페이지](https://github.com/hope9901/chiikawa-desktop/releases)에서 볼 수 있습니다.
