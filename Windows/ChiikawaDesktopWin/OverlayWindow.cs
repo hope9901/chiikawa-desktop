@@ -70,6 +70,7 @@ public sealed class OverlayWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        DiagnosticsLog.Write("Startup", new[] { "Overlay window loaded." });
         _hwnd = new WindowInteropHelper(this).Handle;
         _windowTracker.SetOwnOverlayHandle(_hwnd);
 

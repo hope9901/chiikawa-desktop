@@ -22,6 +22,7 @@
 | --- | --- | --- |
 | **Windows 10 / 11** (일반 PC) | [**ChiikawaDesktop-Windows-x64.exe**](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-Windows-x64.exe) | 대부분의 Windows PC는 이 파일 |
 | **Windows 11** (ARM 노트북) | [ChiikawaDesktop-Windows-arm64.exe](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-Windows-arm64.exe) | Snapdragon 등 ARM 프로세서 PC |
+| Windows (백신 때문에 실행이 안 될 때) | [ChiikawaDesktop-Windows-x64-portable.zip](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-Windows-x64-portable.zip) | 압축을 풀고 폴더 안의 `ChiikawaDesktop.exe` 실행 |
 | **macOS 13 이상** | [**ChiikawaDesktop-macOS.dmg**](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-macOS.dmg) | Apple Silicon / Intel Mac 공용 ([zip 버전](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-macOS.zip)) |
 
 > 모든 버전과 변경 내역은 [Releases 페이지](https://github.com/hope9901/chiikawa-desktop/releases)에서 볼 수 있습니다.
@@ -43,6 +44,7 @@
 - **"Windows의 PC 보호" (SmartScreen)**: 코드 서명이 없는 개인 프로젝트라서 뜨는 안내입니다. **`추가 정보` → `실행`**을 누르면 실행됩니다.
 - **브라우저에서 다운로드가 차단될 때**: Edge/Chrome 다운로드 목록에서 `…` → **`유지`**(또는 `계속`)를 선택해 주세요.
 - **Windows 11 "스마트 앱 컨트롤"이 차단할 때**: 스마트 앱 컨트롤이 켜져 있으면 서명되지 않은 앱이 차단될 수 있습니다. `Windows 보안 → 앱 및 브라우저 컨트롤 → 스마트 앱 컨트롤 설정`에서 상태를 확인해 주세요.
+- **실행했는데 아무 반응이 없거나 캐릭터가 안 보일 때**: 이전 버전이 이미 실행 중일 수 있습니다. 새 버전은 *"이미 실행 중입니다"* 창을 띄우니 **예**를 눌러 새 버전으로 바꿔 주세요. 창이 뜨지 않으면 작업 관리자에서 `ChiikawaDesktop`으로 시작하는 프로세스를 모두 종료한 뒤 다시 실행해 주세요.
 - **그래도 안 될 때**: 오류 창이 뜨거나 실행은 되는데 캐릭터가 안 보이면 `%LOCALAPPDATA%\ChiikawaDesktop` 폴더의 `startup.log`(실행 정보)와 `error.log`(오류가 있을 때만 생성)를 [Issues](https://github.com/hope9901/chiikawa-desktop/issues)에 첨부해 주세요. (**Win + R** → `%LOCALAPPDATA%\ChiikawaDesktop` 입력 → Enter로 폴더가 열립니다.)
 </details>
 

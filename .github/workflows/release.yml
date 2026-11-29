@@ -53,6 +53,11 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item out/win-x64/ChiikawaDesktop.exe   dist/ChiikawaDesktop-Windows-x64.exe
           Copy-Item out/win-arm64/ChiikawaDesktop.exe dist/ChiikawaDesktop-Windows-arm64.exe
+
+          # Portable folder build (no single-file unpacking at all) for antivirus-heavy PCs.
+          dotnet publish $proj -c Release -r win-x64 -p:PublishSingleFile=false -o "out/portable/ChiikawaDesktop"
+          if ($LASTEXITCODE -ne 0) { throw "portable publish failed" }
+          Compress-Archive -Path "out/portable/ChiikawaDesktop" -DestinationPath "dist/ChiikawaDesktop-Windows-x64-portable.zip"
           Get-ChildItem dist | Format-Table Name, Length
 
       - name: Smoke test (EXE starts, keeps running, characters on screen)
@@ -61,8 +66,21 @@ jobs:
           $log = Join-Path $env:LOCALAPPDATA "ChiikawaDesktop/error.log"
           $startup = Join-Path $env:LOCALAPPDATA "ChiikawaDesktop/startup.log"
           Remove-Item $log -ErrorAction SilentlyContinue
+          Remove-Item $startup -ErrorAction SilentlyContinue
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process -FilePath "dist/ChiikawaDesktop-Windows-x64.exe" -PassThru
-          Start-Sleep -Seconds 25
+          while ($sw.Elapsed.TotalSeconds -lt 60 -and -not ((Test-Path $startup) -and ((Get-Content $startup -Raw) -match "Overlay window loaded"))) { Start-Sleep -Milliseconds 250 }
+          Write-Host ("Time until overlay window loaded: {0:N1}s" -f $sw.Elapsed.TotalSeconds)
+          Start-Sleep -Seconds 15
+
+          # The .NET host should unpack only the WPF native DLLs now (not ~400 files).
+          $hostDir = Join-Path $env:TEMP ".net"
+          if (Test-Path $hostDir) {
+            $files = Get-ChildItem $hostDir -Recurse -File
+            Write-Host ("Files unpacked by .NET host: {0} ({1:N1} MB)" -f $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB))
+            $files | ForEach-Object { Write-Host "  $($_.Name)" }
+            if ($files.Count -gt 30) { throw "Host unpacked too many files: $($files.Count)" }
+          }
 
           New-Item -ItemType Directory -Force smoke | Out-Null
           try {
@@ -76,11 +94,37 @@ jobs:
           } catch { Write-Warning "Screenshot failed: $_" }
 
           $alive = -not $p.HasExited
+
+          # Second launch while the first is running must NOT exit silently:
+          # it should show the "already running" dialog (process stays alive) and log it.
+          $p2 = Start-Process -FilePath "dist/ChiikawaDesktop-Windows-x64.exe" -PassThru
+          Start-Sleep -Seconds 8
+          $secondAlive = -not $p2.HasExited
+          if ($secondAlive) { Stop-Process -Id $p2.Id -Force }
           if ($alive) { Stop-Process -Id $p.Id -Force }
-          if (Test-Path $startup) { Copy-Item $startup smoke/windows-startup.log; Get-Content $startup } else { Write-Warning "startup.log missing" }
+
+          if (Test-Path $startup) { Copy-Item $startup smoke/windows-startup.log; Get-Content $startup } else { throw "startup.log missing" }
           if (Test-Path $log) { Get-Content $log; throw "App reported an error (see log above)." }
           if (-not $alive) { throw "App exited early with code $($p.ExitCode)." }
-          Write-Host "EXE started and stayed alive for 25s without errors."
+          $text = Get-Content $startup -Raw
+          if ($text -notmatch "Overlay window loaded") { throw "Overlay window never loaded." }
+          if (-not $secondAlive -or $text -notmatch "\[Already running\]") { throw "Second launch did not show the already-running prompt." }
+          Write-Host "EXE started, overlay loaded, and a second launch showed the already-running prompt."
+
+      - name: Smoke test (portable zip)
+        shell: pwsh
+        run: |
+          $startup = Join-Path $env:LOCALAPPDATA "ChiikawaDesktop/startup.log"
+          Get-Process | Where-Object { $_.ProcessName -like "ChiikawaDesktop*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Remove-Item $startup -ErrorAction SilentlyContinue
+          Expand-Archive dist/ChiikawaDesktop-Windows-x64-portable.zip -DestinationPath portable-test
+          $p = Start-Process -FilePath "portable-test/ChiikawaDesktop/ChiikawaDesktop.exe" -PassThru
+          Start-Sleep -Seconds 15
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+          Get-Content $startup
+          if (-not $alive) { throw "Portable app exited early." }
+          if ((Get-Content $startup -Raw) -notmatch "Overlay window loaded") { throw "Portable overlay never loaded." }
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -191,6 +191,7 @@ public sealed class SpecBundle
     {
         string[] candidates =
         {
+            Path.Combine(AppResources.Root ?? AppContext.BaseDirectory, "spec"),
             Path.Combine(AppContext.BaseDirectory, "spec"),
             Path.Combine(Directory.GetCurrentDirectory(), "spec"),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "spec"))

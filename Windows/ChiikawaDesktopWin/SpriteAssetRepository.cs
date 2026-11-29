@@ -25,8 +25,8 @@ public sealed class SpriteAssetRepository
     {
         string[] candidates =
         {
-            Path.Combine(AppContext.BaseDirectory, folderName),
             Path.Combine(projectRootDir, folderName),
+            Path.Combine(AppContext.BaseDirectory, folderName),
             Path.Combine(Directory.GetCurrentDirectory(), folderName)
         };
 

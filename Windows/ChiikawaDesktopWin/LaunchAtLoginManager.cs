@@ -57,6 +57,32 @@ public sealed class LaunchAtLoginManager
         }
     }
 
+    /// If start-at-login is enabled but points at a different EXE (e.g. an older download),
+    /// re-point it to the EXE that is running now. Otherwise an old, possibly broken copy
+    /// keeps starting at every login and blocks newer versions via the single-instance lock.
+    public void RefreshPathIfEnabled()
+    {
+        try
+        {
+            string? current = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(current)) return;
+
+            using var key = Registry.CurrentUser.OpenSubKey(RunRegistryPath, writable: true);
+            if (key?.GetValue(AppValueName) is not string registered || string.IsNullOrWhiteSpace(registered)) return;
+
+            string registeredPath = registered.Trim().Trim('"');
+            if (!string.Equals(registeredPath, current, StringComparison.OrdinalIgnoreCase))
+            {
+                key.SetValue(AppValueName, $"\"{current}\"");
+                DiagnosticsLog.Write("Launch at login", new[] { $"Updated path: {registeredPath} -> {current}" });
+            }
+        }
+        catch
+        {
+            // Ignore: not critical.
+        }
+    }
+
     public bool Toggle()
     {
         SetEnabled(!IsEnabled);

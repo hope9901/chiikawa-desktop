@@ -19,7 +19,11 @@ internal static class DiagnosticsLog
         "ChiikawaDesktop", "startup.log");
 
     private static bool _started;
+    private const long MaxLogBytes = 256 * 1024;
 
+    /// Appends a section. Every process run starts with a header; the file is shared by
+    /// all launches (so a second launch blocked by a running copy is also recorded) and
+    /// is reset once it grows past 256 KB.
     public static void Write(string section, IEnumerable<string> lines)
     {
         try
@@ -28,20 +32,26 @@ internal static class DiagnosticsLog
             var sb = new StringBuilder();
             if (!_started)
             {
-                sb.AppendLine($"ChiikawaDesktop {typeof(DiagnosticsLog).Assembly.GetName().Version} startup log");
+                try
+                {
+                    if (File.Exists(LogPath) && new FileInfo(LogPath).Length > MaxLogBytes) File.Delete(LogPath);
+                }
+                catch { /* ignore */ }
+
+                sb.AppendLine("==================================================");
+                sb.AppendLine($"ChiikawaDesktop {typeof(DiagnosticsLog).Assembly.GetName().Version} (PID {Environment.ProcessId})");
                 sb.AppendLine($"Time: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
                 sb.AppendLine($"OS: {Environment.OSVersion} | 64bit process: {Environment.Is64BitProcess} | Arch: {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}");
                 sb.AppendLine($"Exe: {Environment.ProcessPath}");
                 sb.AppendLine($"Resources: {AppContext.BaseDirectory}");
                 sb.AppendLine();
+                _started = true;
             }
-            sb.AppendLine($"[{section}]");
+            sb.AppendLine($"[{DateTime.Now:HH:mm:ss}] [{section}]");
             foreach (var l in lines) sb.AppendLine("  " + l);
             sb.AppendLine();
 
-            if (_started) File.AppendAllText(LogPath, sb.ToString());
-            else File.WriteAllText(LogPath, sb.ToString());
-            _started = true;
+            File.AppendAllText(LogPath, sb.ToString());
         }
         catch
         {

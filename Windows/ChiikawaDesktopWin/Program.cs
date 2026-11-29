@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
@@ -16,22 +19,35 @@ public static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             ReportFatalError(e.ExceptionObject as Exception);
 
-        using var singleInstanceMutex = new Mutex(initiallyOwned: true, name: SingleInstanceMutexName, out bool createdNew);
-        if (!createdNew)
+        // Logged before anything else, so even a launch that stops early leaves a trace.
+        DiagnosticsLog.Write("Launch", new[]
         {
-            // Another instance is already running in this Windows user session.
+            $"PID {Environment.ProcessId}",
+            $"Version {typeof(Program).Assembly.GetName().Version}",
+        });
+
+        using var singleInstanceMutex = new Mutex(initiallyOwned: false, name: SingleInstanceMutexName);
+        if (!TryAcquire(singleInstanceMutex, TimeSpan.Zero) && !HandleAlreadyRunning(singleInstanceMutex))
+        {
             return;
         }
 
         try
         {
+            // If "start at login" was enabled from an older copy of the EXE, point it at this one.
+            LaunchAtLoginManager.Shared.RefreshPathIfEnabled();
+
             var app = new Application
             {
                 ShutdownMode = ShutdownMode.OnMainWindowClose
             };
             app.DispatcherUnhandledException += OnDispatcherUnhandledException;
 
+            AppResources.EnsureExtracted();
+
+            DiagnosticsLog.Write("Startup", new[] { "Loading spec/assets..." });
             var specBundle = SpecBundle.LoadDefault();
+            DiagnosticsLog.Write("Startup", new[] { $"Spec loaded from {specBundle.ProjectRootDirectory}", "Creating overlay window..." });
             var window = new OverlayWindow(specBundle);
             app.Run(window);
         }
@@ -41,7 +57,104 @@ public static class Program
             // made the process exit silently, which looked like "the app won't install/run".
             ReportFatalError(ex);
         }
-        GC.KeepAlive(singleInstanceMutex);
+        finally
+        {
+            try { singleInstanceMutex.ReleaseMutex(); } catch { /* not owned */ }
+        }
+    }
+
+    private static bool TryAcquire(Mutex mutex, TimeSpan timeout)
+    {
+        try
+        {
+            return mutex.WaitOne(timeout);
+        }
+        catch (AbandonedMutexException)
+        {
+            // Previous owner was killed/crashed; we own it now.
+            return true;
+        }
+    }
+
+    /// Another ChiikawaDesktop already holds the single-instance mutex.
+    /// Previously this launch exited silently. When the running copy is an older/broken
+    /// version whose characters are not visible (e.g. the pre-1.5.4 high-DPI bug, or an
+    /// old EXE started at login), that made the new version look like "it doesn't run".
+    /// Now the user is told and can replace the running copy with this one.
+    /// Returns true when this process may continue (mutex acquired).
+    private static bool HandleAlreadyRunning(Mutex mutex)
+    {
+        var others = FindOtherInstances();
+        DiagnosticsLog.Write("Already running", others.Count == 0
+            ? new[] { "Mutex is held but no other ChiikawaDesktop process is visible." }
+            : others.Select(DescribeProcess).ToArray());
+
+        string details = others.Count == 0
+            ? ""
+            : "\n\n실행 중인 프로그램:\n" + string.Join("\n", others.Select(DescribeProcess));
+
+        var answer = MessageBox.Show(
+            "치이카와 데스크톱이 이미 실행 중입니다." + details +
+            "\n\n캐릭터가 보이지 않는다면 이전 버전이 실행 중일 수 있습니다." +
+            "\n기존 프로그램을 종료하고 이 버전으로 다시 시작할까요?",
+            "ChiikawaDesktop",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (answer != MessageBoxResult.Yes) return false;
+
+        foreach (var p in others)
+        {
+            try
+            {
+                p.Kill();
+                p.WaitForExit(5000);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsLog.Write("Already running", new[] { $"Could not close PID {p.Id}: {ex.Message}" });
+            }
+        }
+
+        if (TryAcquire(mutex, TimeSpan.FromSeconds(5)))
+        {
+            DiagnosticsLog.Write("Already running", new[] { "Replaced the running instance." });
+            return true;
+        }
+
+        MessageBox.Show(
+            "기존 프로그램을 종료하지 못했습니다.\n작업 관리자에서 ChiikawaDesktop을 종료한 뒤 다시 실행해 주세요.",
+            "ChiikawaDesktop", MessageBoxButton.OK, MessageBoxImage.Warning);
+        return false;
+    }
+
+    private static List<Process> FindOtherInstances()
+    {
+        int self = Environment.ProcessId;
+        return Process.GetProcesses()
+            .Where(p =>
+            {
+                try { return p.Id != self && p.ProcessName.StartsWith("ChiikawaDesktop", StringComparison.OrdinalIgnoreCase); }
+                catch { return false; }
+            })
+            .ToList();
+    }
+
+    private static string DescribeProcess(Process p)
+    {
+        string path = "";
+        string version = "";
+        try
+        {
+            path = p.MainModule?.FileName ?? "";
+            if (path.Length > 0)
+                version = FileVersionInfo.GetVersionInfo(path).ProductVersion ?? "";
+        }
+        catch
+        {
+            // Access denied etc.
+        }
+        return $"- PID {p.Id} {p.ProcessName}{(version.Length > 0 ? $" v{version}" : "")}{(path.Length > 0 ? $" ({path})" : "")}";
     }
 
     private static void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
