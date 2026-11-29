@@ -1,0 +1,184 @@
+name: Release (Windows EXE + macOS app)
+
+# Builds the Windows single-file EXEs and the macOS universal app on real
+# Windows / macOS runners, smoke-tests both, and publishes them to the GitHub
+# release v<VERSION> (version from the /VERSION file).
+on:
+  push:
+    branches:
+      - main
+      - claude/exciting-bell-twnva3
+    paths:
+      - "VERSION"
+      - "Windows/**"
+      - "Sources/**"
+      - "Package.swift"
+      - "assets/**"
+      - "spec/**"
+      - "build_windows.bat"
+      - "build_app.sh"
+      - ".github/workflows/release.yml"
+      - ".github/release_notes/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish single-file EXEs (x64, arm64)
+        shell: pwsh
+        run: |
+          $proj = "Windows/ChiikawaDesktopWin/ChiikawaDesktopWin.csproj"
+          foreach ($rid in "win-x64", "win-arm64") {
+            dotnet publish $proj -c Release -r $rid -o "out/$rid"
+            if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $rid" }
+          }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item out/win-x64/ChiikawaDesktop.exe   dist/ChiikawaDesktop-Windows-x64.exe
+          Copy-Item out/win-arm64/ChiikawaDesktop.exe dist/ChiikawaDesktop-Windows-arm64.exe
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Smoke test (EXE starts, keeps running, characters on screen)
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:LOCALAPPDATA "ChiikawaDesktop/error.log"
+          $startup = Join-Path $env:LOCALAPPDATA "ChiikawaDesktop/startup.log"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "dist/ChiikawaDesktop-Windows-x64.exe" -PassThru
+          Start-Sleep -Seconds 25
+
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+            $bmp.Save("smoke/windows-desktop.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          } catch { Write-Warning "Screenshot failed: $_" }
+
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+          if (Test-Path $startup) { Copy-Item $startup smoke/windows-startup.log; Get-Content $startup } else { Write-Warning "startup.log missing" }
+          if (Test-Path $log) { Get-Content $log; throw "App reported an error (see log above)." }
+          if (-not $alive) { throw "App exited early with code $($p.ExitCode)." }
+          Write-Host "EXE started and stayed alive for 25s without errors."
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-windows
+          path: smoke/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: dist/*
+
+  macos-app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build universal app (Apple Silicon + Intel)
+        run: ./build_app.sh
+
+      - name: Verify bundle
+        run: |
+          APP=ChiikawaDesktop.app
+          lipo -archs "$APP/Contents/MacOS/ChiikawaDesktop"
+          lipo -archs "$APP/Contents/MacOS/ChiikawaDesktop" | grep -q arm64
+          lipo -archs "$APP/Contents/MacOS/ChiikawaDesktop" | grep -q x86_64
+          plutil -lint "$APP/Contents/Info.plist"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          test -f "$APP/Contents/Resources/spec/physics_and_world.json"
+          echo "PNG sprites: $(find "$APP/Contents/Resources/assets" -name '*.png' | wc -l)"
+          echo "Songs: $(find "$APP/Contents/Resources/assets" -name '*.m4a' | wc -l)"
+
+      - name: Smoke test (app starts and keeps running)
+        run: |
+          mkdir -p smoke
+          open ChiikawaDesktop.app
+          sleep 20
+          screencapture -x smoke/macos-desktop.png || echo "screencapture not permitted on this runner"
+          if ! pgrep -x ChiikawaDesktop >/dev/null; then
+            echo "::error::ChiikawaDesktop is not running after 20s"
+            log show --last 2m --predicate 'process == "ChiikawaDesktop"' --style compact | tail -50 || true
+            exit 1
+          fi
+          pkill -x ChiikawaDesktop || true
+          echo "App started and stayed alive for 20s."
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-macos
+          path: smoke/*
+          if-no-files-found: ignore
+
+      - name: Package (.dmg + .zip)
+        run: |
+          mkdir -p dist dmgroot
+          # ditto keeps the code signature and bundle metadata intact.
+          ditto -c -k --sequesterRsrc --keepParent ChiikawaDesktop.app dist/ChiikawaDesktop-macOS.zip
+          cp -R ChiikawaDesktop.app dmgroot/
+          ln -s /Applications dmgroot/Applications
+          hdiutil create -volname "ChiikawaDesktop" -srcfolder dmgroot -ov -format UDZO dist/ChiikawaDesktop-macOS.dmg
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: dist/*
+
+  publish-release:
+    needs: [windows-exe, macos-app]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          TAG="v$VERSION"
+          NOTES=".github/release_notes/$TAG.md"
+          [ -f "$NOTES" ] || echo "ChiikawaDesktop $TAG" > "$NOTES"
+
+          (cd dist && sha256sum ChiikawaDesktop-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" dist/* \
+              --title "ChiikawaDesktop $TAG" --notes-file "$NOTES" \
+              --target "$GITHUB_SHA" --latest
+          fi
+          gh release view "$TAG"

@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | **Windows 10 / 11** (일반 PC) | [**ChiikawaDesktop-Windows-x64.exe**](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-Windows-x64.exe) | 대부분의 Windows PC는 이 파일 |
 | **Windows 11** (ARM 노트북) | [ChiikawaDesktop-Windows-arm64.exe](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-Windows-arm64.exe) | Snapdragon 등 ARM 프로세서 PC |
-| **macOS** | [**ChiikawaDesktop-macOS.zip**](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-macOS.zip) | Apple Silicon / Intel Mac |
+| **macOS 13 이상** | [**ChiikawaDesktop-macOS.dmg**](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-macOS.dmg) | Apple Silicon / Intel Mac 공용 ([zip 버전](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-macOS.zip)) |
 
 > 모든 버전과 변경 내역은 [Releases 페이지](https://github.com/hope9901/chiikawa-desktop/releases)에서 볼 수 있습니다.
 > 내 PC가 ARM인지 모르겠다면 `설정 → 시스템 → 정보 → 시스템 종류`를 확인해 주세요. *"x64 기반 프로세서"*라면 x64 파일을 받으면 됩니다.
@@ -61,14 +61,19 @@
 
 ### 🍎 macOS
 
-1. 위 표에서 **`ChiikawaDesktop-macOS.zip`**을 다운로드한 뒤 더블클릭해 압축을 풉니다.
-2. *(권장)* **`ChiikawaDesktop.app`**을 `응용 프로그램(Applications)` 폴더로 옮깁니다.
-3. **`ChiikawaDesktop.app`**을 더블클릭하면 실행됩니다.
+**따로 설치 프로그램을 실행할 필요가 없습니다.** Apple Silicon(M1~M4)과 Intel Mac 모두에서 실행되는 앱 하나입니다.
+
+1. 위 표에서 **`ChiikawaDesktop-macOS.dmg`**를 다운로드해 더블클릭합니다.
+2. 열린 창에서 **`ChiikawaDesktop`** 아이콘을 옆의 **`Applications`** 폴더로 끌어다 놓습니다.
+   - zip 버전을 받았다면 압축을 풀고 `ChiikawaDesktop.app`을 `응용 프로그램(Applications)` 폴더로 옮기면 됩니다.
+3. `응용 프로그램` 폴더(또는 Launchpad)에서 **`ChiikawaDesktop`**을 실행합니다.
 
 <details>
 <summary><b>⚠️ "확인되지 않은 개발자" 안내가 뜰 때</b></summary>
 
-- `ChiikawaDesktop.app`을 **마우스 우클릭 → 열기 → 열기**를 누릅니다.
+코드 서명/공증이 없는 개인 프로젝트라 처음 실행할 때 안내가 뜰 수 있습니다.
+- **macOS 15 Sequoia 이상**: 안내 창을 닫고 `시스템 설정 → 개인정보 보호 및 보안` 아래쪽의 **"그래도 열기"**를 누른 뒤 다시 실행합니다.
+- **macOS 13~14**: `ChiikawaDesktop.app`을 **마우스 우클릭 → 열기 → 열기**를 누릅니다.
 - 그래도 열리지 않으면 터미널에서 아래 명령어를 실행한 뒤 다시 열어 주세요.
   ```bash
   xattr -cr /Applications/ChiikawaDesktop.app
@@ -81,7 +86,7 @@
 
 일반 사용자는 위의 다운로드 파일을 쓰면 됩니다. 코드를 수정하거나 직접 빌드하고 싶을 때만 아래 방법을 사용하세요.
 
-- **macOS**: 터미널에서 아래 명령어를 입력하면 빌드 후 바로 실행됩니다.
+- **macOS**: Xcode Command Line Tools(`xcode-select --install`)가 필요합니다. 터미널에서 아래 명령어를 입력하면 빌드 후 바로 실행됩니다. (`./build_app.sh`만 실행하면 유니버설 `ChiikawaDesktop.app`이 생성됩니다.)
   ```bash
   git clone https://github.com/hope9901/chiikawa-desktop.git
   cd chiikawa-desktop
