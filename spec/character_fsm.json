@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.5.2",
+  "schemaVersion": "1.5.7",
   "initialState": "FALL",
   "maxCharacters": 4,
   "assetsRootDirectory": "assets",

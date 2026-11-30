@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.5.2",
+  "schemaVersion": "1.5.7",
   "projectName": "ChiikawaDesktop",
   "description": "Platform-agnostic architecture specification for the Desktop Chiikawa pet application. Inspired by ssskay/desktop-chiikawa-macos with added window-top walking physics, window-riding movement tracking, small-step jumping, window-edge climbing with mid-climb rest, cry/struggle/tumble interactions, and strict low-resource optimization.",
   "designPrinciples": [
@@ -51,7 +51,7 @@
       ],
       "platformMappings": {
         "macOS": "CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) + NSScreen.screens.first.visibleFrame",
-        "windows": "EnumWindows + IsWindowVisible + IsIconic + DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS / DWMWA_CLOAKED) + SystemParametersInfo(SPI_GETWORKAREA)"
+        "windows": "EnumWindows + IsWindowVisible + IsIconic + DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS / DWMWA_CLOAKED) + ScreenCoords (PerMonitorV2 High-DPI logical pixel conversion)"
       }
     },
     "SystemTrayController": {
