@@ -68,6 +68,8 @@ public sealed class PhysicsAndWorldSpec
     public sealed class JumpAndClimbRulesSpec
     {
         [JsonPropertyName("enableStepJump")] public bool EnableStepJump { get; set; } = true;
+        [JsonPropertyName("scaleIndependentStepJump")] public bool ScaleIndependentStepJump { get; set; } = true;
+        [JsonPropertyName("maxStepJumpHeightPoints")] public double MaxStepJumpHeightPoints { get; set; } = 46.0;
         [JsonPropertyName("maxStepJumpHeightRatio")] public double MaxStepJumpHeightRatio { get; set; } = 0.55;
         [JsonPropertyName("minStepJumpHeightPoints")] public double MinStepJumpHeightPoints { get; set; } = 8.0;
         [JsonPropertyName("stepJumpHorizontalReach")] public double StepJumpHorizontalReach { get; set; } = 36.0;

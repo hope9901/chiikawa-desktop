@@ -42,6 +42,8 @@ public struct PhysicsAndWorldSpec: Codable {
 
     public struct JumpAndClimbRulesSpec: Codable {
         public let enableStepJump: Bool
+        public let scaleIndependentStepJump: Bool?
+        public let maxStepJumpHeightPoints: Double?
         public let maxStepJumpHeightRatio: Double
         public let minStepJumpHeightPoints: Double
         public let stepJumpHorizontalReach: Double

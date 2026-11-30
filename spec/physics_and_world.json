@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.5.7",
+  "schemaVersion": "1.5.8",
   "coordinateSystem": {
     "origin": "bottom-left",
     "units": "logical_pixels (points)",
@@ -26,6 +26,8 @@
   },
   "jumpAndClimbRules": {
     "enableStepJump": true,
+    "scaleIndependentStepJump": true,
+    "maxStepJumpHeightPoints": 46.0,
     "maxStepJumpHeightRatio": 0.55,
     "minStepJumpHeightPoints": 8.0,
     "stepJumpHorizontalReach": 36.0,
@@ -40,7 +42,7 @@
     "minClimbHeightForRestRatio": 1.6,
     "climbRestSegmentDistanceRatio": 1.35,
     "climbRestDurationSeconds": 1.25,
-    "description": "When a walking character encounters a low ledge or a window's vertical side edge, it rolls a single probability check per window encounter (stepJumpProbability = 0.45, climbProbability = 0.38). If the roll fails, that window is ignored for decisionCooldownSeconds so the character walks right past it instead of always climbing. Characters with canRestDuringClimb=false (e.g., Usagi) never pause in CLIMB_REST."
+    "description": "When a walking character encounters a low ledge within maxStepJumpHeightPoints (46pt, fixed regardless of character scaleFactor) or a window's vertical side edge above that height, it rolls a single probability check per window encounter (stepJumpProbability = 0.45, climbProbability = 0.38). If the roll fails, that window is ignored for decisionCooldownSeconds. Characters with canRestDuringClimb=false (e.g., Usagi) never pause in CLIMB_REST."
   },
   "windowRidingRules": {
     "followMovingWindow": true,

@@ -233,7 +233,9 @@ public final class PhysicsWorld {
         guard jumpAndClimb.enableStepJump else { return nil }
 
         let minDeltaY = jumpAndClimb.minStepJumpHeightPoints
-        let maxDeltaY = charHeight * jumpAndClimb.maxStepJumpHeightRatio
+        let maxDeltaY = (jumpAndClimb.scaleIndependentStepJump ?? true)
+            ? (jumpAndClimb.maxStepJumpHeightPoints ?? (dimensions.height * jumpAndClimb.maxStepJumpHeightRatio))
+            : (charHeight * jumpAndClimb.maxStepJumpHeightRatio)
         let reach = jumpAndClimb.stepJumpHorizontalReach
         let footHalfW = charWidth * 0.32
         let usable = usableScreenBounds
@@ -288,7 +290,9 @@ public final class PhysicsWorld {
     ) -> (segment: PlatformSegment, climbOnLeftEdge: Bool, edgeX: Double)? {
         guard jumpAndClimb.enableWindowEdgeClimb else { return nil }
 
-        let minClimbDeltaY = charHeight * jumpAndClimb.maxStepJumpHeightRatio
+        let minClimbDeltaY = (jumpAndClimb.scaleIndependentStepJump ?? true)
+            ? (jumpAndClimb.maxStepJumpHeightPoints ?? (dimensions.height * jumpAndClimb.maxStepJumpHeightRatio))
+            : (charHeight * jumpAndClimb.maxStepJumpHeightRatio)
         let triggerDist = jumpAndClimb.climbTriggerDistanceX
         let footHalfW = charWidth * 0.32
         let usable = usableScreenBounds

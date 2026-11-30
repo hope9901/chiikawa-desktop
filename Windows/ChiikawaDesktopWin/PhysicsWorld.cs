@@ -161,7 +161,9 @@ public sealed class PhysicsWorld
         if (!JumpAndClimb.EnableStepJump) return null;
 
         double minDeltaY = JumpAndClimb.MinStepJumpHeightPoints;
-        double maxDeltaY = charHeight * JumpAndClimb.MaxStepJumpHeightRatio;
+        double maxDeltaY = JumpAndClimb.ScaleIndependentStepJump
+            ? (JumpAndClimb.MaxStepJumpHeightPoints > 0 ? JumpAndClimb.MaxStepJumpHeightPoints : Dimensions.Height * JumpAndClimb.MaxStepJumpHeightRatio)
+            : charHeight * JumpAndClimb.MaxStepJumpHeightRatio;
         double reach = JumpAndClimb.StepJumpHorizontalReach;
         double footHalfW = charWidth * 0.32;
         Rect usable = UsableScreenBounds;
@@ -213,7 +215,9 @@ public sealed class PhysicsWorld
     {
         if (!JumpAndClimb.EnableWindowEdgeClimb) return null;
 
-        double minClimbDeltaY = charHeight * JumpAndClimb.MaxStepJumpHeightRatio;
+        double minClimbDeltaY = JumpAndClimb.ScaleIndependentStepJump
+            ? (JumpAndClimb.MaxStepJumpHeightPoints > 0 ? JumpAndClimb.MaxStepJumpHeightPoints : Dimensions.Height * JumpAndClimb.MaxStepJumpHeightRatio)
+            : charHeight * JumpAndClimb.MaxStepJumpHeightRatio;
         double triggerDist = JumpAndClimb.ClimbTriggerDistanceX;
         double footHalfW = charWidth * 0.32;
         Rect usable = UsableScreenBounds;

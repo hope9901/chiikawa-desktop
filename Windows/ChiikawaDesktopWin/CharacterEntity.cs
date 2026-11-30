@@ -279,7 +279,7 @@ public sealed class CharacterEntity
 
                 double duration = Math.Max(0.15, _physics.JumpAndClimb.StepJumpDurationSeconds);
                 double t = Math.Min(1.0, StateElapsed / duration);
-                double arcOffset = Math.Sin(t * Math.PI) * _physics.JumpAndClimb.StepJumpArcPeakOffset * ScaleFactor;
+                double arcOffset = Math.Sin(t * Math.PI) * _physics.JumpAndClimb.StepJumpArcPeakOffset;
 
                 double jx = _jumpStartX + (_jumpTargetX - _jumpStartX) * t;
                 double jy = _jumpStartY + (_jumpTargetY - _jumpStartY) * t + arcOffset;

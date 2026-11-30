@@ -326,7 +326,7 @@ public final class CharacterEntity {
 
             let duration = max(0.15, physics.jumpAndClimb.stepJumpDurationSeconds)
             let t = min(1.0, stateElapsed / duration)
-            let arcOffset = sin(t * .pi) * physics.jumpAndClimb.stepJumpArcPeakOffset * scaleFactor
+            let arcOffset = sin(t * .pi) * physics.jumpAndClimb.stepJumpArcPeakOffset
 
             let nextX = jumpStartX + (jumpTargetX - jumpStartX) * t
             let nextY = jumpStartY + (jumpTargetY - jumpStartY) * t + arcOffset
