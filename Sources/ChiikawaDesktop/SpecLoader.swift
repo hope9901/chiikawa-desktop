@@ -20,6 +20,7 @@ public struct PhysicsAndWorldSpec: Codable {
         public let normalFrameRate: Int
         public let idleFrameRate: Int
         public let windowPollIntervalSeconds: Double
+        public let activeWindowPollIntervalSeconds: Double?
     }
 
     public struct PopulationLimitsSpec: Codable {
@@ -178,6 +179,8 @@ public struct ArchitectureSpec: Codable {
         public let normalFrameRate: Int
         public let idleFrameRate: Int
         public let windowPollIntervalSeconds: Double
+        public let activeWindowPollIntervalSeconds: Double?
+        public let skipRedrawWhenVisualUnchanged: Bool?
         public let useDirtyRectInvalidation: Bool
         public let sleepOnScreenLock: Bool
         public let maxConcurrentCharacters: Int

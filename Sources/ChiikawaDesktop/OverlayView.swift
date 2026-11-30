@@ -26,6 +26,7 @@ public final class OverlayView: NSView {
     private var grabbedCharacter: CharacterEntity?
     private weak var rightClickedCharacter: CharacterEntity?
     private var lastUpdateTimestamp: TimeInterval = ProcessInfo.processInfo.systemUptime
+    private var lastVisualFingerprints: [UUID: Int] = [:]
 
     /// Companion views on secondary monitors that mirror and render the same shared characters in their own screen space.
     public var mirrorViews: [MonitorMirrorView] = []
@@ -148,13 +149,15 @@ public final class OverlayView: NSView {
 
     public var recommendedTimerInterval: TimeInterval {
         let coord = specBundle.physicsAndWorld.coordinateSystem
-        if characters.contains(where: { $0.isHighFrequencyState }) {
-            return 1.0 / Double(coord.activeFrameRate) // 60 FPS during fall / drag / cry / tumble
+        if grabbedCharacter != nil ||
+           windowTracker.isWindowRecentlyMoving ||
+           characters.contains(where: { $0.isHighFrequencyState }) {
+            return 1.0 / Double(coord.activeFrameRate) // 60 FPS only during drag / fall / jump / tumble / active window move
         }
-        if !wanderingEnabled && characters.allSatisfy({ $0.state == .idle }) {
-            return 1.0 / Double(coord.idleFrameRate) // 12 FPS when all stationary
+        if characters.allSatisfy({ $0.state == .idle }) {
+            return 1.0 / Double(coord.idleFrameRate) // 10 FPS when all characters are standing idle
         }
-        return 1.0 / Double(coord.normalFrameRate) // 30 FPS normal walking/idle
+        return 1.0 / Double(coord.normalFrameRate) // 24 FPS normal walking / climbing / singing
     }
 
     public func stepSimulation() {
@@ -172,9 +175,13 @@ public final class OverlayView: NSView {
             invalidateVirtualRect(oldRect.union(grabbed.dirtyRect))
         }
 
-        let platforms = windowTracker.pollPlatforms(force: false)
-        let useDirtyRect = specBundle.architecture.resourceOptimizationPolicy.useDirtyRectInvalidation
+        let needsFastPoll = grabbedCharacter != nil || characters.contains(where: { $0.isHighFrequencyState || $0.state == .climbWall })
+        let platforms = windowTracker.pollPlatforms(force: false, highFrequency: needsFastPoll)
+        let policy = specBundle.architecture.resourceOptimizationPolicy
+        let useDirtyRect = policy.useDirtyRectInvalidation
+        let skipUnchanged = policy.skipRedrawWhenVisualUnchanged ?? true
         let virtualBounds = CGRect(origin: .zero, size: WindowTracker.virtualDesktopFrame.size)
+        var anyVisualChanged = false
 
         for char in characters {
             let prevRect = char.dirtyRect
@@ -185,12 +192,18 @@ public final class OverlayView: NSView {
                 wanderingEnabled: wanderingEnabled
             )
             let nextRect = char.dirtyRect
-            if useDirtyRect {
-                invalidateVirtualRect(prevRect.union(nextRect))
+            let fp = char.visualFingerprint
+            let changed = !skipUnchanged || lastVisualFingerprints[char.instanceID] != fp
+            if changed {
+                lastVisualFingerprints[char.instanceID] = fp
+                anyVisualChanged = true
+                if useDirtyRect {
+                    invalidateVirtualRect(prevRect.union(nextRect))
+                }
             }
         }
 
-        if !useDirtyRect {
+        if !useDirtyRect && anyVisualChanged {
             self.needsDisplay = true
             for mirror in mirrorViews { mirror.needsDisplay = true }
         }

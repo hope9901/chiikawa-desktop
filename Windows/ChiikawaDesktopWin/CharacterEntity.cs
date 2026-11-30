@@ -107,9 +107,23 @@ public sealed class CharacterEntity
 
     public bool IsHighFrequencyState =>
         State is CharacterStateID.DRAGGED_STRUGGLE or CharacterStateID.FALL or CharacterStateID.FALL_FROM_GRAB
-            or CharacterStateID.TUMBLE or CharacterStateID.CRY_CLICK or CharacterStateID.JUMP_STEP
-            or CharacterStateID.CLIMB_WALL or CharacterStateID.CLIMB_REST
-        || (CurrentPlatform is { IsFloor: false });
+            or CharacterStateID.TUMBLE or CharacterStateID.JUMP_STEP;
+
+    public int ComputeVisualFingerprint()
+    {
+        double fps = _fsmSpec.StateAnimationFPS.TryGetValue(State.ToString(), out var f) ? f : 8.0;
+        int frameBucket = State == CharacterStateID.TUMBLE
+            ? (int)(StateElapsed * Profile.TumbleFPS)
+            : (int)(AnimPhase * fps);
+        return HashCode.Combine(
+            (int)Math.Round(X * 2.0),
+            (int)Math.Round(Y * 2.0),
+            State,
+            FacingRight,
+            (int)Math.Round(ScaleFactor * 100.0),
+            ActiveSpeechText,
+            frameBucket);
+    }
 
     public void Update(double dt, List<PlatformSegment> platforms, bool wanderingEnabled)
     {

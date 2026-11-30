@@ -22,29 +22,55 @@ public struct PlatformSegment: Equatable {
 /// of visible windows plus each monitor's desktop floor.
 public final class WindowTracker {
     private let rules: PhysicsAndWorldSpec.WindowDetectionRulesSpec
-    private let pollInterval: TimeInterval
+    private let normalPollInterval: TimeInterval
+    private let activePollInterval: TimeInterval
     private var lastPollTimestamp: TimeInterval = 0
+    private var lastMovementTimestamp: TimeInterval = -10.0
     private(set) public var cachedPlatforms: [PlatformSegment] = []
+
+    public var isWindowRecentlyMoving: Bool {
+        return (ProcessInfo.processInfo.systemUptime - lastMovementTimestamp) < 0.8
+    }
+
+    private static var cachedUnionFrame: CGRect?
+    private static var cachedMonitors: [(frame: CGRect, visibleFrame: CGRect)] = []
+
+    /// Refreshes cached monitor geometry. Call on startup and on `didChangeScreenParametersNotification`.
+    public static func refreshMonitorCache() {
+        let screens = NSScreen.screens
+        cachedMonitors = screens.map { ($0.frame, $0.visibleFrame) }
+        if let first = screens.first {
+            cachedUnionFrame = screens.dropFirst().reduce(first.frame) { $0.union($1.frame) }
+        } else {
+            cachedUnionFrame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        }
+    }
+
+    public static var cachedScreenLayouts: [(frame: CGRect, visibleFrame: CGRect)] {
+        if cachedMonitors.isEmpty { refreshMonitorCache() }
+        return cachedMonitors
+    }
 
     /// Union bounding rectangle of all connected screens in global AppKit coordinates (bottom-left of primary screen = 0,0).
     public static var virtualDesktopFrame: CGRect {
-        let screens = NSScreen.screens
-        guard let first = screens.first else {
-            return CGRect(x: 0, y: 0, width: 1440, height: 900)
-        }
-        return screens.dropFirst().reduce(first.frame) { $0.union($1.frame) }
+        if let cached = cachedUnionFrame { return cached }
+        refreshMonitorCache()
+        return cachedUnionFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
     }
 
     public init(spec: PhysicsAndWorldSpec) {
         self.rules = spec.windowDetectionRules
-        self.pollInterval = spec.coordinateSystem.windowPollIntervalSeconds
+        self.normalPollInterval = spec.coordinateSystem.windowPollIntervalSeconds
+        self.activePollInterval = spec.coordinateSystem.activeWindowPollIntervalSeconds ?? 0.08
+        WindowTracker.refreshMonitorCache()
         _ = pollPlatforms(force: true)
     }
 
     @discardableResult
-    public func pollPlatforms(force: Bool = false) -> [PlatformSegment] {
+    public func pollPlatforms(force: Bool = false, highFrequency: Bool = false) -> [PlatformSegment] {
         let now = ProcessInfo.processInfo.systemUptime
-        if !force && (now - lastPollTimestamp) < pollInterval && !cachedPlatforms.isEmpty {
+        let effectiveInterval = (highFrequency || isWindowRecentlyMoving) ? activePollInterval : normalPollInterval
+        if !force && (now - lastPollTimestamp) < effectiveInterval && !cachedPlatforms.isEmpty {
             return cachedPlatforms
         }
         lastPollTimestamp = now
@@ -184,8 +210,11 @@ public final class WindowTracker {
             occludingRects.append(windowRectBottomUp)
         }
 
-        cachedPlatforms = segments
-        return segments
+        if segments != cachedPlatforms {
+            lastMovementTimestamp = now
+            cachedPlatforms = segments
+        }
+        return cachedPlatforms
     }
 
     private func sliceSegment(_ segment: PlatformSegment, against occluders: [CGRect]) -> [PlatformSegment] {

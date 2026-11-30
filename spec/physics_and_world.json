@@ -1,12 +1,13 @@
 {
-  "schemaVersion": "1.5.8",
+  "schemaVersion": "1.5.9",
   "coordinateSystem": {
     "origin": "bottom-left",
     "units": "logical_pixels (points)",
     "activeFrameRate": 60,
-    "normalFrameRate": 30,
-    "idleFrameRate": 15,
-    "windowPollIntervalSeconds": 0.08
+    "normalFrameRate": 24,
+    "idleFrameRate": 10,
+    "windowPollIntervalSeconds": 0.25,
+    "activeWindowPollIntervalSeconds": 0.08
   },
   "populationLimits": {
     "maxConcurrentCharacters": 4,

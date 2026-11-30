@@ -15,9 +15,11 @@ public sealed class ArchitectureSpec
     public sealed class ResourceOptimizationPolicySpec
     {
         [JsonPropertyName("activeFrameRate")] public int ActiveFrameRate { get; set; } = 60;
-        [JsonPropertyName("normalFrameRate")] public int NormalFrameRate { get; set; } = 30;
-        [JsonPropertyName("idleFrameRate")] public int IdleFrameRate { get; set; } = 15;
-        [JsonPropertyName("windowPollIntervalSeconds")] public double WindowPollIntervalSeconds { get; set; } = 0.08;
+        [JsonPropertyName("normalFrameRate")] public int NormalFrameRate { get; set; } = 24;
+        [JsonPropertyName("idleFrameRate")] public int IdleFrameRate { get; set; } = 10;
+        [JsonPropertyName("windowPollIntervalSeconds")] public double WindowPollIntervalSeconds { get; set; } = 0.25;
+        [JsonPropertyName("activeWindowPollIntervalSeconds")] public double ActiveWindowPollIntervalSeconds { get; set; } = 0.08;
+        [JsonPropertyName("skipRedrawWhenVisualUnchanged")] public bool SkipRedrawWhenVisualUnchanged { get; set; } = true;
         [JsonPropertyName("useDirtyRectInvalidation")] public bool UseDirtyRectInvalidation { get; set; } = true;
         [JsonPropertyName("sleepOnScreenLock")] public bool SleepOnScreenLock { get; set; } = true;
         [JsonPropertyName("maxConcurrentCharacters")] public int MaxConcurrentCharacters { get; set; } = 4;
@@ -40,9 +42,10 @@ public sealed class PhysicsAndWorldSpec
     {
         [JsonPropertyName("origin")] public string Origin { get; set; } = "bottom-left";
         [JsonPropertyName("activeFrameRate")] public int ActiveFrameRate { get; set; } = 60;
-        [JsonPropertyName("normalFrameRate")] public int NormalFrameRate { get; set; } = 30;
-        [JsonPropertyName("idleFrameRate")] public int IdleFrameRate { get; set; } = 15;
-        [JsonPropertyName("windowPollIntervalSeconds")] public double WindowPollIntervalSeconds { get; set; } = 0.08;
+        [JsonPropertyName("normalFrameRate")] public int NormalFrameRate { get; set; } = 24;
+        [JsonPropertyName("idleFrameRate")] public int IdleFrameRate { get; set; } = 10;
+        [JsonPropertyName("windowPollIntervalSeconds")] public double WindowPollIntervalSeconds { get; set; } = 0.25;
+        [JsonPropertyName("activeWindowPollIntervalSeconds")] public double ActiveWindowPollIntervalSeconds { get; set; } = 0.08;
     }
 
     public sealed class PopulationLimitsSpec

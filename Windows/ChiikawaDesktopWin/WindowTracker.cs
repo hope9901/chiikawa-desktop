@@ -29,26 +29,33 @@ public sealed record PlatformSegment(
 public sealed class WindowTracker
 {
     private readonly PhysicsAndWorldSpec.WindowDetectionRulesSpec _rules;
-    private readonly double _pollIntervalSeconds;
+    private readonly double _normalPollIntervalSeconds;
+    private readonly double _activePollIntervalSeconds;
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
     private double _lastPollTime = -10.0;
+    private double _lastMovementTime = -10.0;
     private IntPtr _ownOverlayHwnd = IntPtr.Zero;
 
     public List<PlatformSegment> CachedPlatforms { get; private set; } = new();
+    public bool IsWindowRecentlyMoving => (_stopwatch.Elapsed.TotalSeconds - _lastMovementTime) < 0.8;
 
     public WindowTracker(PhysicsAndWorldSpec spec)
     {
         _rules = spec.WindowDetectionRules;
-        _pollIntervalSeconds = spec.CoordinateSystem.WindowPollIntervalSeconds;
+        _normalPollIntervalSeconds = spec.CoordinateSystem.WindowPollIntervalSeconds;
+        _activePollIntervalSeconds = spec.CoordinateSystem.ActiveWindowPollIntervalSeconds > 0
+            ? spec.CoordinateSystem.ActiveWindowPollIntervalSeconds
+            : 0.08;
         PollPlatforms(force: true);
     }
 
     public void SetOwnOverlayHandle(IntPtr hwnd) => _ownOverlayHwnd = hwnd;
 
-    public List<PlatformSegment> PollPlatforms(bool force = false)
+    public List<PlatformSegment> PollPlatforms(bool force = false, bool highFrequency = false)
     {
         double now = _stopwatch.Elapsed.TotalSeconds;
-        if (!force && (now - _lastPollTime) < _pollIntervalSeconds && CachedPlatforms.Count > 0)
+        double effectiveInterval = (highFrequency || IsWindowRecentlyMoving) ? _activePollIntervalSeconds : _normalPollIntervalSeconds;
+        if (!force && (now - _lastPollTime) < effectiveInterval && CachedPlatforms.Count > 0)
         {
             return CachedPlatforms;
         }
@@ -177,8 +184,22 @@ public sealed class WindowTracker
             return true;
         }, IntPtr.Zero);
 
-        CachedPlatforms = segments;
-        return segments;
+        if (!SegmentsEqual(segments, CachedPlatforms))
+        {
+            _lastMovementTime = now;
+            CachedPlatforms = segments;
+        }
+        return CachedPlatforms;
+    }
+
+    private static bool SegmentsEqual(List<PlatformSegment> a, List<PlatformSegment> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i] != b[i]) return false;
+        }
+        return true;
     }
 
     /// Visible window frame in (system-DPI) pixels.

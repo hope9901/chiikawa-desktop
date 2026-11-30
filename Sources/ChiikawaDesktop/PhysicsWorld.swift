@@ -29,26 +29,26 @@ public final class PhysicsWorld {
         let union = WindowTracker.virtualDesktopFrame
         let unionOriginX = Double(union.minX)
         let unionOriginY = Double(union.minY)
-        let screens = NSScreen.screens
+        let monitors = WindowTracker.cachedScreenLayouts
 
-        var bestScreen = screens.first
+        var bestMonitor = monitors.first
         var bestDist = Double.greatestFiniteMagnitude
 
-        for screen in screens {
-            let localMinX = Double(screen.frame.minX) - unionOriginX
-            let localMaxX = Double(screen.frame.maxX) - unionOriginX
+        for mon in monitors {
+            let localMinX = Double(mon.frame.minX) - unionOriginX
+            let localMaxX = Double(mon.frame.maxX) - unionOriginX
             if centerX >= localMinX && centerX <= localMaxX {
-                bestScreen = screen
+                bestMonitor = mon
                 break
             }
             let dist = min(abs(centerX - localMinX), abs(centerX - localMaxX))
             if dist < bestDist {
                 bestDist = dist
-                bestScreen = screen
+                bestMonitor = mon
             }
         }
 
-        guard let target = bestScreen else {
+        guard let target = bestMonitor else {
             return usableScreenBounds
         }
         let vis = target.visibleFrame

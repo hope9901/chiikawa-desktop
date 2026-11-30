@@ -118,14 +118,32 @@ public final class CharacterEntity {
 
     public var isHighFrequencyState: Bool {
         switch state {
-        case .draggedStruggle, .fall, .fallFromGrab, .tumble, .cryClick, .jumpStep, .climbWall, .climbRest:
+        case .draggedStruggle, .fall, .fallFromGrab, .tumble, .jumpStep:
             return true
-        case .walk, .idle:
-            if let plat = currentPlatform, !plat.isFloor {
-                return true
-            }
+        case .walk, .idle, .climbWall, .climbRest, .cryClick:
             return false
         }
+    }
+
+    /// Lightweight visual fingerprint used to skip redundant transparent-window redraws
+    /// when a character's position, frame index, speech bubble, and posture haven't changed.
+    public var visualFingerprint: Int {
+        let fps = fsmSpec.stateAnimationFPS[state.rawValue] ?? 8.0
+        let frameBucket: Int
+        if state == .tumble {
+            frameBucket = Int(stateElapsed * profile.tumbleFPS)
+        } else {
+            frameBucket = Int(animPhase * fps)
+        }
+        var hasher = Hasher()
+        hasher.combine(Int((x * 2.0).rounded()))
+        hasher.combine(Int((y * 2.0).rounded()))
+        hasher.combine(state.rawValue)
+        hasher.combine(facingRight)
+        hasher.combine(Int((scaleFactor * 100.0).rounded()))
+        hasher.combine(activeSpeechText)
+        hasher.combine(frameBucket)
+        return hasher.finalize()
     }
 
     // MARK: - FSM Update

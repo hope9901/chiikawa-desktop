@@ -231,6 +231,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
             queue: .main
         ) { [weak self] _ in
             guard let self else { return }
+            WindowTracker.refreshMonitorCache()
             let primaryFrame = NSScreen.screens.first?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
             self.overlayWindow.setFrame(primaryFrame, display: true)
             self.overlayView.frame = NSRect(origin: .zero, size: primaryFrame.size)

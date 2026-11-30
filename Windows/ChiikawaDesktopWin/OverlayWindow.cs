@@ -29,6 +29,7 @@ public sealed class OverlayWindow : Window
     private bool _isClickThrough = true;
     private CharacterEntity? _grabbedCharacter;
     private Forms.NotifyIcon? _trayIcon;
+    private readonly Dictionary<Guid, int> _lastVisualFingerprints = new();
 
     public List<CharacterEntity> Characters { get; } = new();
     public bool WanderingEnabled { get; private set; } = true;
@@ -168,20 +169,34 @@ public sealed class OverlayWindow : Window
         double dt = Math.Clamp(now - _lastUpdateTimestamp, 0.001, 0.05);
         _lastUpdateTimestamp = now;
 
-        var platforms = _windowTracker.PollPlatforms(force: false);
+        bool needsFastPoll = _grabbedCharacter != null ||
+            Characters.Any(c => c.IsHighFrequencyState || c.State == CharacterStateID.CLIMB_WALL);
+        var platforms = _windowTracker.PollPlatforms(force: false, highFrequency: needsFastPoll);
+        bool skipUnchanged = _specBundle.Architecture.ResourceOptimizationPolicy.SkipRedrawWhenVisualUnchanged;
+        bool anyVisualChanged = false;
+
         foreach (var c in Characters)
         {
             c.Update(dt, platforms, WanderingEnabled);
+            int fp = c.ComputeVisualFingerprint();
+            if (!skipUnchanged || !_lastVisualFingerprints.TryGetValue(c.InstanceID, out int prevFp) || prevFp != fp)
+            {
+                _lastVisualFingerprints[c.InstanceID] = fp;
+                anyVisualChanged = true;
+            }
         }
 
         UpdateClickThroughState();
-        _canvas.InvalidateVisual();
+        if (anyVisualChanged || _grabbedCharacter != null)
+        {
+            _canvas.InvalidateVisual();
+        }
 
         // Adaptive frame rate from spec/physics_and_world.json
         var coord = _specBundle.PhysicsAndWorld.CoordinateSystem;
-        double targetInterval = Characters.Any(c => c.IsHighFrequencyState)
+        double targetInterval = (_grabbedCharacter != null || _windowTracker.IsWindowRecentlyMoving || Characters.Any(c => c.IsHighFrequencyState))
             ? 1.0 / coord.ActiveFrameRate
-            : (!WanderingEnabled && Characters.All(c => c.State == CharacterStateID.IDLE)
+            : (Characters.All(c => c.State == CharacterStateID.IDLE)
                 ? 1.0 / coord.IdleFrameRate
                 : 1.0 / coord.NormalFrameRate);
 
