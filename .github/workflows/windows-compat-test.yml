@@ -1,0 +1,177 @@
+name: Windows Compatibility Test (Win10 & Win11)
+
+# Downloads the latest published release assets (the exact files end-users download)
+# and verifies them on both Windows 10-family (windows-2022) and Windows 11-family (windows-2025).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to test (empty = latest)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  compat-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            label: win10-family-2022
+          - runner: windows-2025
+            label: win11-family-2025
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Download release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_INPUT: ${{ github.event.inputs.tag }}
+        run: |
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          if ([string]::IsNullOrWhiteSpace($env:TAG_INPUT)) {
+            $tag = gh release view --repo "${{ github.repository }}" --json tagName -q .tagName
+          } else {
+            $tag = $env:TAG_INPUT
+          }
+          Write-Host "Testing release tag: $tag on ${{ matrix.runner }} (${{ matrix.label }})"
+          gh release download $tag --repo "${{ github.repository }}" `
+            -p "ChiikawaDesktop-Windows-x64.exe" `
+            -p "ChiikawaDesktop-Windows-arm64.exe" `
+            -p "ChiikawaDesktop-Windows-x64-portable.zip" `
+            -p "SHA256SUMS.txt" `
+            -D release-assets
+          Get-ChildItem release-assets | Format-Table Name, Length
+
+      - name: Verify SHA256 checksums and PE architectures
+        shell: pwsh
+        run: |
+          $sums = Get-Content "release-assets/SHA256SUMS.txt"
+          foreach ($file in "ChiikawaDesktop-Windows-x64.exe", "ChiikawaDesktop-Windows-arm64.exe", "ChiikawaDesktop-Windows-x64-portable.zip") {
+            $actual = (Get-FileHash "release-assets/$file" -Algorithm SHA256).Hash.ToLower()
+            $line = $sums | Where-Object { $_ -match ([regex]::Escape($file) + "$") } | Select-Object -First 1
+            if (-not $line) { throw "Missing checksum entry for $file" }
+            $expected = ($line -split '\s+')[0].ToLower()
+            if ($actual -ne $expected) { throw "SHA256 mismatch for ${file}: expected $expected, got $actual" }
+            Write-Host "SHA256 OK: $file"
+          }
+
+          function Get-PeMachine([string]$path) {
+            $fs = [System.IO.File]::OpenRead($path)
+            try {
+              $br = New-Object System.IO.BinaryReader($fs)
+              $fs.Seek(0x3C, [System.IO.SeekOrigin]::Begin) | Out-Null
+              $peOffset = $br.ReadInt32()
+              $fs.Seek($peOffset + 4, [System.IO.SeekOrigin]::Begin) | Out-Null
+              return $br.ReadUInt16()
+            } finally { $fs.Dispose() }
+          }
+          $x64Machine = Get-PeMachine "release-assets/ChiikawaDesktop-Windows-x64.exe"
+          $armMachine = Get-PeMachine "release-assets/ChiikawaDesktop-Windows-arm64.exe"
+          Write-Host ("PE Machine: x64=0x{0:X4}, arm64=0x{1:X4}" -f $x64Machine, $armMachine)
+          if ($x64Machine -ne 0x8664) { throw "x64 EXE is not AMD64 (0x8664)" }
+          if ($armMachine -ne 0xAA64) { throw "arm64 EXE is not ARM64 (0xAA64)" }
+
+      - name: Test single-file EXE (launch, render, duplicate guard, CPU)
+        shell: pwsh
+        run: |
+          $os = [System.Environment]::OSVersion.VersionString
+          Write-Host "OS: $os"
+          $log = Join-Path $env:LOCALAPPDATA "ChiikawaDesktop/error.log"
+          $startup = Join-Path $env:LOCALAPPDATA "ChiikawaDesktop/startup.log"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          Remove-Item $startup -ErrorAction SilentlyContinue
+
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath "release-assets/ChiikawaDesktop-Windows-x64.exe" -PassThru
+          while ($sw.Elapsed.TotalSeconds -lt 60 -and -not ((Test-Path $startup) -and ((Get-Content $startup -Raw) -match "Overlay window loaded"))) {
+            Start-Sleep -Milliseconds 250
+          }
+          $loadSec = $sw.Elapsed.TotalSeconds
+          Write-Host ("Loaded in {0:N1}s" -f $loadSec)
+          Start-Sleep -Seconds 15
+
+          $p.Refresh()
+          $cpu1 = $p.TotalProcessorTime.TotalSeconds
+          Start-Sleep -Seconds 5
+          $p.Refresh()
+          $cpu2 = $p.TotalProcessorTime.TotalSeconds
+          $avgCpuPct = (($cpu2 - $cpu1) / 5.0) * 100.0
+          $wsMb = $p.WorkingSet64 / 1MB
+          Write-Host ("5s sample: CPU={0:N1}% (single-core equiv), RAM={1:N1} MB" -f $avgCpuPct, $wsMb)
+
+          New-Item -ItemType Directory -Force "report-${{ matrix.label }}" | Out-Null
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+            $bmp.Save("report-${{ matrix.label }}/desktop.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          } catch { Write-Warning "Screenshot failed: $_" }
+
+          $alive = -not $p.HasExited
+
+          # Duplicate instance check
+          $p2 = Start-Process -FilePath "release-assets/ChiikawaDesktop-Windows-x64.exe" -PassThru
+          Start-Sleep -Seconds 8
+          $secondAlive = -not $p2.HasExited
+          if ($secondAlive) { Stop-Process -Id $p2.Id -Force }
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+
+          if (Test-Path $startup) {
+            Copy-Item $startup "report-${{ matrix.label }}/startup-single.log"
+            Get-Content $startup
+          } else {
+            throw "startup.log missing"
+          }
+          if (Test-Path $log) {
+            Copy-Item $log "report-${{ matrix.label }}/error-single.log"
+            Get-Content $log
+            throw "error.log was created!"
+          }
+          if (-not $alive) { throw "EXE exited early with code $($p.ExitCode)" }
+          $text = Get-Content $startup -Raw
+          if ($text -notmatch "Overlay window loaded") { throw "Overlay window never loaded" }
+          if (-not $secondAlive -or $text -notmatch "\[Already running\]") { throw "Duplicate launch check failed" }
+          Write-Host "Single-file EXE passed on ${{ matrix.label }}!"
+
+      - name: Test portable ZIP (extract, launch, stay alive)
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:LOCALAPPDATA "ChiikawaDesktop/error.log"
+          $startup = Join-Path $env:LOCALAPPDATA "ChiikawaDesktop/startup.log"
+          Get-Process | Where-Object { $_.ProcessName -like "ChiikawaDesktop*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Remove-Item $log -ErrorAction SilentlyContinue
+          Remove-Item $startup -ErrorAction SilentlyContinue
+
+          Expand-Archive "release-assets/ChiikawaDesktop-Windows-x64-portable.zip" -DestinationPath "portable-run"
+          $p = Start-Process -FilePath "portable-run/ChiikawaDesktop/ChiikawaDesktop.exe" -PassThru
+          Start-Sleep -Seconds 15
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+
+          if (Test-Path $startup) {
+            Copy-Item $startup "report-${{ matrix.label }}/startup-portable.log"
+            Get-Content $startup
+          } else {
+            throw "portable startup.log missing"
+          }
+          if (Test-Path $log) {
+            Copy-Item $log "report-${{ matrix.label }}/error-portable.log"
+            Get-Content $log
+            throw "portable error.log was created!"
+          }
+          if (-not $alive) { throw "Portable EXE exited early" }
+          if ((Get-Content $startup -Raw) -notmatch "Overlay window loaded") { throw "Portable overlay never loaded" }
+          Write-Host "Portable ZIP passed on ${{ matrix.label }}!"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compat-${{ matrix.label }}
+          path: report-${{ matrix.label }}/*
