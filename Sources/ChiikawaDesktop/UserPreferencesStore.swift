@@ -85,10 +85,42 @@ public final class UserPreferencesStore {
         return specMapping["default"] ?? fallback
     }
 
-    public func setMappedCharacterID(_ characterID: String, forTool rawTool: String) {
+    public func setMappedCharacterID(
+        _ characterID: String,
+        forTool rawTool: String,
+        allToolIDs: [String] = ["claude", "chatgpt", "antigravity"],
+        specMapping: [String: String] = [:],
+        fallback: String = "hachiware"
+    ) {
         let key = Self.canonicalToolKey(rawTool)
         var map = toolCharacterMap()
+        if characterID != "none" {
+            for otherRaw in allToolIDs {
+                let otherKey = Self.canonicalToolKey(otherRaw)
+                if otherKey == key { continue }
+                let otherCurrent = mappedCharacterID(forTool: otherKey, specMapping: specMapping, fallback: fallback)
+                if otherCurrent == characterID {
+                    map[otherKey] = "none"
+                }
+            }
+        }
         map[key] = characterID
         UserDefaults.standard.set(map, forKey: toolCharacterMapKey)
+    }
+
+    public func linkedToolID(
+        forCharacter characterID: String,
+        allToolIDs: [String] = ["claude", "chatgpt", "antigravity"],
+        specMapping: [String: String] = [:],
+        fallback: String = "hachiware"
+    ) -> String? {
+        for rawTool in allToolIDs {
+            let key = Self.canonicalToolKey(rawTool)
+            let mapped = mappedCharacterID(forTool: key, specMapping: specMapping, fallback: fallback)
+            if mapped == characterID {
+                return key
+            }
+        }
+        return nil
     }
 }

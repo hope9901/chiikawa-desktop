@@ -127,6 +127,8 @@ public struct CharacterFSMSpec: Codable {
         public let host: String
         public let port: Int
         public let autoSummonMappedCharacter: Bool
+        public let enforceUniqueCharacterPerTool: Bool?
+        public let openLinkedAppOnCharacterClick: Bool?
         public let songEnabledByDefault: Bool?
         public let songEnabledWhenAgentConnected: Bool?
         public let disableSongMotionWhenSongDisabled: Bool?

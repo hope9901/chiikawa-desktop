@@ -40,6 +40,8 @@
     "host": "127.0.0.1",
     "port": 47621,
     "autoSummonMappedCharacter": true,
+    "enforceUniqueCharacterPerTool": true,
+    "openLinkedAppOnCharacterClick": true,
     "songEnabledByDefault": true,
     "songEnabledWhenAgentConnected": false,
     "disableSongMotionWhenSongDisabled": true,

@@ -121,10 +121,47 @@ public sealed class UserPreferencesStore
         return fallback;
     }
 
-    public void SetMappedCharacterId(string rawTool, string characterId)
+    public void SetMappedCharacterId(
+        string rawTool,
+        string characterId,
+        IEnumerable<string>? allToolIds = null,
+        Dictionary<string, string>? specMapping = null,
+        string fallback = "hachiware")
     {
         string key = CanonicalToolKey(rawTool);
+        if (characterId != "none")
+        {
+            var tools = allToolIds ?? new[] { "claude", "chatgpt", "antigravity" };
+            foreach (var otherRaw in tools)
+            {
+                string otherKey = CanonicalToolKey(otherRaw);
+                if (otherKey == key) continue;
+                string otherCurrent = MappedCharacterId(otherKey, specMapping, fallback);
+                if (otherCurrent == characterId)
+                {
+                    _data.AgentToolCharacterMap[otherKey] = "none";
+                }
+            }
+        }
         _data.AgentToolCharacterMap[key] = characterId;
         Save();
+    }
+
+    public string? LinkedToolIdForCharacter(
+        string characterId,
+        IEnumerable<string>? allToolIds = null,
+        Dictionary<string, string>? specMapping = null,
+        string fallback = "hachiware")
+    {
+        var tools = allToolIds ?? new[] { "claude", "chatgpt", "antigravity" };
+        foreach (var rawTool in tools)
+        {
+            string key = CanonicalToolKey(rawTool);
+            if (MappedCharacterId(key, specMapping, fallback) == characterId)
+            {
+                return key;
+            }
+        }
+        return null;
     }
 }

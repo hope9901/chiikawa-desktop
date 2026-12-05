@@ -442,10 +442,40 @@ public final class OverlayView: NSView {
     public func handleVirtualMouseUp(at virtualPt: CGPoint) {
         guard let target = grabbedCharacter else { return }
         let oldRect = target.dirtyRect
+        let wasDragged = (target.state == .draggedStruggle)
+        let wasWorkState = (target.state == .workActive || target.state == .workComplete || target.state == .workWait || target.state == .workLimit)
         target.handleMouseUp(at: virtualPt)
         grabbedCharacter = nil
         invalidateVirtualRect(oldRect.union(target.dirtyRect))
         updateWindowClickThroughState()
+
+        let openOnClick = specBundle.characterFSM.agentIntegration?.openLinkedAppOnCharacterClick ?? true
+        if !wasDragged && openOnClick {
+            let shouldOpenLinkedApp = !isSongFeatureEnabled || !target.profile.playsSongOnClick || wasWorkState
+            if shouldOpenLinkedApp, let linkedTool = linkedToolID(forCharacter: target.profile.id) {
+                AgentAppLauncher.openApp(forTool: linkedTool)
+            }
+        }
+    }
+
+    private func configurableToolsList() -> [CharacterFSMSpec.ConfigurableToolSpec] {
+        return specBundle.characterFSM.agentIntegration?.configurableTools ?? [
+            CharacterFSMSpec.ConfigurableToolSpec(id: "claude", displayName: "Claude Code"),
+            CharacterFSMSpec.ConfigurableToolSpec(id: "chatgpt", displayName: "ChatGPT"),
+            CharacterFSMSpec.ConfigurableToolSpec(id: "antigravity", displayName: "Antigravity")
+        ]
+    }
+
+    private func linkedToolID(forCharacter characterID: String) -> String? {
+        let baseMapping = specBundle.characterFSM.agentIntegration?.toolCharacterMapping ?? [:]
+        let fallbackID = specBundle.characterFSM.defaultCharacters.first?.id ?? "hachiware"
+        let toolIDs = configurableToolsList().map { $0.id }
+        return UserPreferencesStore.shared.linkedToolID(
+            forCharacter: characterID,
+            allToolIDs: toolIDs,
+            specMapping: baseMapping,
+            fallback: fallbackID
+        )
     }
 
     public func handleVirtualRightMouseDown(at virtualPt: CGPoint, with event: NSEvent, in view: NSView) {
@@ -548,11 +578,20 @@ public final class OverlayView: NSView {
         let rootSubmenu = NSMenu(title: "AI 모델 ↔ 캐릭터 연결")
         let baseMapping = specBundle.characterFSM.agentIntegration?.toolCharacterMapping ?? [:]
         let fallbackID = specBundle.characterFSM.defaultCharacters.first?.id ?? "hachiware"
-        let tools = specBundle.characterFSM.agentIntegration?.configurableTools ?? [
-            CharacterFSMSpec.ConfigurableToolSpec(id: "claude", displayName: "Claude Code"),
-            CharacterFSMSpec.ConfigurableToolSpec(id: "chatgpt", displayName: "ChatGPT"),
-            CharacterFSMSpec.ConfigurableToolSpec(id: "antigravity", displayName: "Antigravity")
-        ]
+        let tools = configurableToolsList()
+
+        // Snapshot current 1:1 assignments so we can show "(<Tool> 연결 중)" on already-used characters
+        var ownerByCharacter: [String: String] = [:]
+        for t in tools {
+            let cid = UserPreferencesStore.shared.mappedCharacterID(
+                forTool: t.id,
+                specMapping: baseMapping,
+                fallback: fallbackID
+            )
+            if cid != "none" {
+                ownerByCharacter[cid] = t.displayName
+            }
+        }
 
         for tool in tools {
             let currentID = UserPreferencesStore.shared.mappedCharacterID(
@@ -569,8 +608,10 @@ public final class OverlayView: NSView {
 
             let toolSubmenu = NSMenu(title: tool.displayName)
             for profile in specBundle.characterFSM.defaultCharacters {
+                let otherOwner = (currentID != profile.id) ? ownerByCharacter[profile.id] : nil
+                let itemTitle = otherOwner != nil ? "\(profile.displayName) (\(otherOwner!) 연결 중)" : profile.displayName
                 let item = NSMenuItem(
-                    title: profile.displayName,
+                    title: itemTitle,
                     action: #selector(contextSelectToolCharacter(_:)),
                     keyEquivalent: ""
                 )
@@ -608,7 +649,16 @@ public final class OverlayView: NSView {
         guard let info = sender.representedObject as? [String: String],
               let toolID = info["tool"],
               let charID = info["character"] else { return }
-        UserPreferencesStore.shared.setMappedCharacterID(charID, forTool: toolID)
+        let baseMapping = specBundle.characterFSM.agentIntegration?.toolCharacterMapping ?? [:]
+        let fallbackID = specBundle.characterFSM.defaultCharacters.first?.id ?? "hachiware"
+        let toolIDs = configurableToolsList().map { $0.id }
+        UserPreferencesStore.shared.setMappedCharacterID(
+            charID,
+            forTool: toolID,
+            allToolIDs: toolIDs,
+            specMapping: baseMapping,
+            fallback: fallbackID
+        )
         delegate?.overlayViewDidChangeActiveCharacters()
     }
 

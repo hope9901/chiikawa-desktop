@@ -154,6 +154,8 @@ public sealed class CharacterFSMSpec
         [JsonPropertyName("host")] public string Host { get; set; } = "127.0.0.1";
         [JsonPropertyName("port")] public int Port { get; set; } = 47621;
         [JsonPropertyName("autoSummonMappedCharacter")] public bool AutoSummonMappedCharacter { get; set; } = true;
+        [JsonPropertyName("enforceUniqueCharacterPerTool")] public bool EnforceUniqueCharacterPerTool { get; set; } = true;
+        [JsonPropertyName("openLinkedAppOnCharacterClick")] public bool OpenLinkedAppOnCharacterClick { get; set; } = true;
         [JsonPropertyName("songEnabledByDefault")] public bool SongEnabledByDefault { get; set; } = true;
         [JsonPropertyName("songEnabledWhenAgentConnected")] public bool SongEnabledWhenAgentConnected { get; set; } = false;
         [JsonPropertyName("disableSongMotionWhenSongDisabled")] public bool DisableSongMotionWhenSongDisabled { get; set; } = true;

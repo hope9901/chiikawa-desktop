@@ -467,9 +467,30 @@ public sealed class OverlayWindow : Window
         if (_grabbedCharacter != null)
         {
             var target = _grabbedCharacter;
+            bool wasDragged = target.State == CharacterStateID.DRAGGED_STRUGGLE;
+            bool wasWorkState = target.State is CharacterStateID.WORK_ACTIVE or CharacterStateID.WORK_COMPLETE
+                or CharacterStateID.WORK_WAIT or CharacterStateID.WORK_LIMIT;
             _grabbedCharacter = null;
             target.HandleMouseUp(bottomLeftPt);
             UpdateClickThroughState();
+
+            bool openOnClick = _specBundle.CharacterFSM.AgentIntegration?.OpenLinkedAppOnCharacterClick ?? true;
+            if (!wasDragged && openOnClick)
+            {
+                bool shouldOpenLinkedApp = !IsSongFeatureEnabled || !target.Profile.PlaysSongOnClick || wasWorkState;
+                if (shouldOpenLinkedApp)
+                {
+                    var baseMap = _specBundle.CharacterFSM.AgentIntegration?.ToolCharacterMapping;
+                    string fallbackId = _specBundle.CharacterFSM.DefaultCharacters.FirstOrDefault()?.Id ?? "hachiware";
+                    var toolIds = GetConfigurableTools().Select(t => t.Id);
+                    string? linkedTool = UserPreferencesStore.Shared.LinkedToolIdForCharacter(
+                        target.Profile.Id, toolIds, baseMap, fallbackId);
+                    if (!string.IsNullOrEmpty(linkedTool))
+                    {
+                        AgentAppLauncher.OpenApp(linkedTool);
+                    }
+                }
+            }
         }
     }
 
@@ -554,11 +575,21 @@ public sealed class OverlayWindow : Window
         songItem.Click += (_, _) => ToggleSongFeatureByUser();
         menu.Items.Add(songItem);
 
-        // AI model <-> character mapping submenu
+        // AI model <-> character mapping submenu (1:1 exclusive mapping)
         var mappingRoot = new MenuItem { Header = "AI 모델 ↔ 캐릭터 연결 설정" };
         var baseMap = _specBundle.CharacterFSM.AgentIntegration?.ToolCharacterMapping;
         string defaultFallbackId = _specBundle.CharacterFSM.DefaultCharacters.FirstOrDefault()?.Id ?? "hachiware";
-        foreach (var toolSpec in GetConfigurableTools())
+        var allTools = GetConfigurableTools();
+        var allToolIds = allTools.Select(t => t.Id).ToList();
+
+        var ownerByCharacter = new Dictionary<string, string>();
+        foreach (var t in allTools)
+        {
+            string cid = UserPreferencesStore.Shared.MappedCharacterId(t.Id, baseMap, defaultFallbackId);
+            if (cid != "none") ownerByCharacter[cid] = t.DisplayName;
+        }
+
+        foreach (var toolSpec in allTools)
         {
             string currentId = UserPreferencesStore.Shared.MappedCharacterId(toolSpec.Id, baseMap, defaultFallbackId);
             string currentLabel = currentId == "none"
@@ -569,13 +600,15 @@ public sealed class OverlayWindow : Window
             foreach (var profile in _specBundle.CharacterFSM.DefaultCharacters)
             {
                 string cid = profile.Id;
+                string? otherOwner = (currentId != cid && ownerByCharacter.TryGetValue(cid, out var owner)) ? owner : null;
+                string label = otherOwner != null ? $"{profile.DisplayName} ({otherOwner} 연결 중)" : profile.DisplayName;
                 var cItem = new MenuItem
                 {
-                    Header = profile.DisplayName,
+                    Header = label,
                     IsChecked = currentId == cid,
                     IsCheckable = true
                 };
-                cItem.Click += (_, _) => UserPreferencesStore.Shared.SetMappedCharacterId(tid, cid);
+                cItem.Click += (_, _) => UserPreferencesStore.Shared.SetMappedCharacterId(tid, cid, allToolIds, baseMap, defaultFallbackId);
                 toolMenu.Items.Add(cItem);
             }
             toolMenu.Items.Add(new Separator());
@@ -585,7 +618,7 @@ public sealed class OverlayWindow : Window
                 IsChecked = currentId == "none",
                 IsCheckable = true
             };
-            noneItem.Click += (_, _) => UserPreferencesStore.Shared.SetMappedCharacterId(tid, "none");
+            noneItem.Click += (_, _) => UserPreferencesStore.Shared.SetMappedCharacterId(tid, "none", allToolIds, baseMap, defaultFallbackId);
             toolMenu.Items.Add(noneItem);
             mappingRoot.Items.Add(toolMenu);
         }
