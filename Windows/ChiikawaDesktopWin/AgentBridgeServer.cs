@@ -136,6 +136,12 @@ public sealed class AgentBridgeServer : IDisposable
                 string method = parts[0].ToUpperInvariant();
                 string path = parts[1].Split('?', 2)[0];
 
+                if (method == "OPTIONS")
+                {
+                    await SendEmptyCorsAsync(stream, "204 No Content");
+                    return;
+                }
+
                 if (method == "GET" && path == "/health")
                 {
                     await SendJsonAsync(stream, "200 OK", new Dictionary<string, object?>
@@ -210,10 +216,18 @@ public sealed class AgentBridgeServer : IDisposable
         return 0;
     }
 
+    private static async Task SendEmptyCorsAsync(NetworkStream stream, string status)
+    {
+        string header = $"HTTP/1.1 {status}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Private-Network: true\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        byte[] headerBytes = Encoding.UTF8.GetBytes(header);
+        await stream.WriteAsync(headerBytes, 0, headerBytes.Length);
+        await stream.FlushAsync();
+    }
+
     private static async Task SendJsonAsync(NetworkStream stream, string status, Dictionary<string, object?> payload)
     {
         byte[] body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
-        string header = $"HTTP/1.1 {status}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
+        string header = $"HTTP/1.1 {status}\r\nContent-Type: application/json; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Private-Network: true\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
         byte[] headerBytes = Encoding.UTF8.GetBytes(header);
         await stream.WriteAsync(headerBytes, 0, headerBytes.Length);
         await stream.WriteAsync(body, 0, body.Length);

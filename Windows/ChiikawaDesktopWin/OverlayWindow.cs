@@ -204,7 +204,7 @@ public sealed class OverlayWindow : Window
         _agentBridge.Start();
     }
 
-    private string ResolveCharacterId(string? tool, string? explicitCharacter)
+    private string? ResolveCharacterId(string? tool, string? explicitCharacter)
     {
         if (!string.IsNullOrWhiteSpace(explicitCharacter))
         {
@@ -213,17 +213,11 @@ public sealed class OverlayWindow : Window
         }
         var mapping = _specBundle.CharacterFSM.AgentIntegration?.ToolCharacterMapping;
         string normalizedTool = string.IsNullOrWhiteSpace(tool) ? "default" : tool.Trim().ToLowerInvariant();
-        if (mapping != null && mapping.TryGetValue(normalizedTool, out var mapped) &&
-            _specBundle.CharacterFSM.DefaultCharacters.Any(c => c.Id == mapped))
-        {
-            return mapped;
-        }
-        if (mapping != null && mapping.TryGetValue("default", out var fallback) &&
-            _specBundle.CharacterFSM.DefaultCharacters.Any(c => c.Id == fallback))
-        {
-            return fallback;
-        }
-        return _specBundle.CharacterFSM.DefaultCharacters.FirstOrDefault()?.Id ?? "hachiware";
+        string fallback = _specBundle.CharacterFSM.DefaultCharacters.FirstOrDefault()?.Id ?? "hachiware";
+        string selected = UserPreferencesStore.Shared.MappedCharacterId(normalizedTool, mapping, fallback);
+        if (selected == "none") return null;
+        if (_specBundle.CharacterFSM.DefaultCharacters.Any(c => c.Id == selected)) return selected;
+        return fallback;
     }
 
     private Dictionary<string, object?> HandleAgentEvent(string? tool, string state, string? message, string? explicitCharacter)
@@ -254,7 +248,17 @@ public sealed class OverlayWindow : Window
             return new Dictionary<string, object?> { ["ok"] = false, ["error"] = $"Unsupported state: {state}" };
         }
 
-        string targetId = ResolveCharacterId(tool, explicitCharacter);
+        string? targetId = ResolveCharacterId(tool, explicitCharacter);
+        if (targetId == null)
+        {
+            return new Dictionary<string, object?>
+            {
+                ["ok"] = true,
+                ["tool"] = tool ?? "default",
+                ["applied"] = false,
+                ["reason"] = "Tool is mapped to none"
+            };
+        }
         bool summonedNow = false;
         if (!IsCharacterActive(targetId))
         {
@@ -301,13 +305,34 @@ public sealed class OverlayWindow : Window
             ["speech"] = c.ActiveSpeechText ?? ""
         }).ToList();
 
+        var baseMapping = _specBundle.CharacterFSM.AgentIntegration?.ToolCharacterMapping;
+        string fallbackId = _specBundle.CharacterFSM.DefaultCharacters.FirstOrDefault()?.Id ?? "hachiware";
+        var tools = GetConfigurableTools();
+        var effectiveMapping = new Dictionary<string, string>();
+        foreach (var t in tools)
+        {
+            effectiveMapping[t.Id] = UserPreferencesStore.Shared.MappedCharacterId(t.Id, baseMapping, fallbackId);
+        }
+
         return new Dictionary<string, object?>
         {
             ["ok"] = true,
             ["agentConnected"] = IsAgentConnected,
             ["songFeatureEnabled"] = IsSongFeatureEnabled,
             ["activeCharacters"] = active,
-            ["toolCharacterMapping"] = _specBundle.CharacterFSM.AgentIntegration?.ToolCharacterMapping ?? new Dictionary<string, string>()
+            ["toolCharacterMapping"] = effectiveMapping
+        };
+    }
+
+    private List<CharacterFSMSpec.ConfigurableToolSpec> GetConfigurableTools()
+    {
+        var configured = _specBundle.CharacterFSM.AgentIntegration?.ConfigurableTools;
+        if (configured != null && configured.Count > 0) return configured;
+        return new List<CharacterFSMSpec.ConfigurableToolSpec>
+        {
+            new() { Id = "claude", DisplayName = "Claude Code" },
+            new() { Id = "chatgpt", DisplayName = "ChatGPT" },
+            new() { Id = "antigravity", DisplayName = "Antigravity" }
         };
     }
 
@@ -528,6 +553,43 @@ public sealed class OverlayWindow : Window
         };
         songItem.Click += (_, _) => ToggleSongFeatureByUser();
         menu.Items.Add(songItem);
+
+        // AI model <-> character mapping submenu
+        var mappingRoot = new MenuItem { Header = "AI 모델 ↔ 캐릭터 연결 설정" };
+        var baseMap = _specBundle.CharacterFSM.AgentIntegration?.ToolCharacterMapping;
+        string defaultFallbackId = _specBundle.CharacterFSM.DefaultCharacters.FirstOrDefault()?.Id ?? "hachiware";
+        foreach (var toolSpec in GetConfigurableTools())
+        {
+            string currentId = UserPreferencesStore.Shared.MappedCharacterId(toolSpec.Id, baseMap, defaultFallbackId);
+            string currentLabel = currentId == "none"
+                ? "연결 안 함"
+                : (_specBundle.CharacterFSM.DefaultCharacters.FirstOrDefault(c => c.Id == currentId)?.DisplayName ?? currentId);
+            var toolMenu = new MenuItem { Header = $"{toolSpec.DisplayName} → {currentLabel}" };
+            string tid = toolSpec.Id;
+            foreach (var profile in _specBundle.CharacterFSM.DefaultCharacters)
+            {
+                string cid = profile.Id;
+                var cItem = new MenuItem
+                {
+                    Header = profile.DisplayName,
+                    IsChecked = currentId == cid,
+                    IsCheckable = true
+                };
+                cItem.Click += (_, _) => UserPreferencesStore.Shared.SetMappedCharacterId(tid, cid);
+                toolMenu.Items.Add(cItem);
+            }
+            toolMenu.Items.Add(new Separator());
+            var noneItem = new MenuItem
+            {
+                Header = "연결 안 함 (None)",
+                IsChecked = currentId == "none",
+                IsCheckable = true
+            };
+            noneItem.Click += (_, _) => UserPreferencesStore.Shared.SetMappedCharacterId(tid, "none");
+            toolMenu.Items.Add(noneItem);
+            mappingRoot.Items.Add(toolMenu);
+        }
+        menu.Items.Add(mappingRoot);
 
         // Scale slider with 1/4, 2/4, 3/4 magnetic detents and 5 tier labels
         var range = _specBundle.PhysicsAndWorld.CharacterDimensions.ScaleRange;

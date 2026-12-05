@@ -133,6 +133,11 @@ public final class AgentBridgeServer {
         let rawPath = String(parts[1])
         let path = rawPath.split(separator: "?", maxSplits: 1).first.map(String.init) ?? rawPath
 
+        if method == "OPTIONS" {
+            sendEmptyCORS(status: "204 No Content", on: connection)
+            return
+        }
+
         if method == "GET" && path == "/health" {
             sendJSON(status: "200 OK", payload: [
                 "ok": true,
@@ -181,9 +186,16 @@ public final class AgentBridgeServer {
         sendJSON(status: "404 Not Found", payload: ["ok": false, "error": "Not found: \(method) \(path)"], on: connection)
     }
 
+    private func sendEmptyCORS(status: String, on connection: NWConnection) {
+        let header = "HTTP/1.1 \(status)\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Private-Network: true\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        connection.send(content: Data(header.utf8), completion: .contentProcessed { _ in
+            connection.cancel()
+        })
+    }
+
     private func sendJSON(status: String, payload: [String: Any], on connection: NWConnection) {
         let body = (try? JSONSerialization.data(withJSONObject: payload, options: [])) ?? Data("{}".utf8)
-        let header = "HTTP/1.1 \(status)\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+        let header = "HTTP/1.1 \(status)\r\nContent-Type: application/json; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Private-Network: true\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
         var response = Data(header.utf8)
         response.append(body)
 

@@ -117,6 +117,11 @@ public struct CharacterFSMSpec: Codable {
     public let interactionTimings: InteractionTimingsSpec
     public let states: [String: StateDefinitionSpec]
 
+    public struct ConfigurableToolSpec: Codable {
+        public let id: String
+        public let displayName: String
+    }
+
     public struct AgentIntegrationSpec: Codable {
         public let enabled: Bool
         public let host: String
@@ -129,6 +134,7 @@ public struct CharacterFSMSpec: Codable {
         public let workLimitDurationSeconds: Double
         public let workStaleTimeoutSeconds: Double
         public let toolCharacterMapping: [String: String]
+        public let configurableTools: [ConfigurableToolSpec]?
     }
 
     public struct CharacterProfileSpec: Codable {

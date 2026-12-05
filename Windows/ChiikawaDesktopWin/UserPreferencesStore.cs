@@ -16,6 +16,7 @@ public sealed class UserPreferencesStore
     {
         public List<string> StartupCharacters { get; set; } = new();
         public double StartupScale { get; set; } = 0.0;
+        public Dictionary<string, string> AgentToolCharacterMap { get; set; } = new();
     }
 
     private readonly string _prefsFilePath;
@@ -90,6 +91,40 @@ public sealed class UserPreferencesStore
     public void SetDefaultStartupScale(double scale)
     {
         _data.StartupScale = scale;
+        Save();
+    }
+
+    public static string CanonicalToolKey(string rawTool)
+    {
+        return rawTool.Trim().ToLowerInvariant() switch
+        {
+            "claude" or "claude-code" or "claude_code" => "claude",
+            "chatgpt" or "gpt" or "codex" or "openai" => "chatgpt",
+            "antigravity" or "agy" or "gemini" or "gemini-cli" => "antigravity",
+            var other => other
+        };
+    }
+
+    public string MappedCharacterId(string rawTool, Dictionary<string, string>? specMapping, string fallback)
+    {
+        string key = CanonicalToolKey(rawTool);
+        if (_data.AgentToolCharacterMap.TryGetValue(key, out var saved) && !string.IsNullOrWhiteSpace(saved))
+        {
+            return saved;
+        }
+        if (specMapping != null)
+        {
+            if (specMapping.TryGetValue(rawTool.Trim().ToLowerInvariant(), out var direct)) return direct;
+            if (specMapping.TryGetValue(key, out var canonical)) return canonical;
+            if (specMapping.TryGetValue("default", out var def)) return def;
+        }
+        return fallback;
+    }
+
+    public void SetMappedCharacterId(string rawTool, string characterId)
+    {
+        string key = CanonicalToolKey(rawTool);
+        _data.AgentToolCharacterMap[key] = characterId;
         Save();
     }
 }

@@ -7,6 +7,7 @@ public final class UserPreferencesStore {
 
     private let startupCharactersKey = "ChiikawaDesktop.DefaultStartupCharacters"
     private let startupScaleKey = "ChiikawaDesktop.DefaultStartupScale"
+    private let toolCharacterMapKey = "ChiikawaDesktop.AgentToolCharacterMap"
 
     private init() {}
 
@@ -48,5 +49,46 @@ public final class UserPreferencesStore {
 
     public func setDefaultStartupScale(_ scale: Double) {
         UserDefaults.standard.set(scale, forKey: startupScaleKey)
+    }
+
+    // MARK: - AI Tool <-> Character Mapping
+
+    public static func canonicalToolKey(_ rawTool: String) -> String {
+        switch rawTool.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "claude", "claude-code", "claude_code":
+            return "claude"
+        case "chatgpt", "gpt", "codex", "openai":
+            return "chatgpt"
+        case "antigravity", "agy", "gemini", "gemini-cli":
+            return "antigravity"
+        default:
+            return rawTool.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+    }
+
+    public func toolCharacterMap() -> [String: String] {
+        return (UserDefaults.standard.dictionary(forKey: toolCharacterMapKey) as? [String: String]) ?? [:]
+    }
+
+    public func mappedCharacterID(forTool rawTool: String, specMapping: [String: String], fallback: String) -> String {
+        let key = Self.canonicalToolKey(rawTool)
+        let saved = toolCharacterMap()
+        if let userSelected = saved[key] {
+            return userSelected // may be "none" or a character id
+        }
+        if let direct = specMapping[rawTool.lowercased()] {
+            return direct
+        }
+        if let canonical = specMapping[key] {
+            return canonical
+        }
+        return specMapping["default"] ?? fallback
+    }
+
+    public func setMappedCharacterID(_ characterID: String, forTool rawTool: String) {
+        let key = Self.canonicalToolKey(rawTool)
+        var map = toolCharacterMap()
+        map[key] = characterID
+        UserDefaults.standard.set(map, forKey: toolCharacterMapKey)
     }
 }

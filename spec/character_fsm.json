@@ -49,13 +49,19 @@
     "toolCharacterMapping": {
       "claude": "hachiware",
       "claude-code": "hachiware",
+      "antigravity": "chiikawa",
       "gemini": "chiikawa",
       "gemini-cli": "chiikawa",
-      "gpt": "usagi",
       "chatgpt": "usagi",
+      "gpt": "usagi",
       "codex": "usagi",
       "default": "momonga"
-    }
+    },
+    "configurableTools": [
+      { "id": "claude", "displayName": "Claude Code" },
+      { "id": "chatgpt", "displayName": "ChatGPT" },
+      { "id": "antigravity", "displayName": "Antigravity" }
+    ]
   },
   "defaultCharacters": [
     {

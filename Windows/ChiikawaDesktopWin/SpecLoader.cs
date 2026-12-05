@@ -142,6 +142,12 @@ public sealed class CharacterFSMSpec
     [JsonPropertyName("defaultCharacters")] public List<CharacterProfileSpec> DefaultCharacters { get; set; } = new();
     [JsonPropertyName("interactionTimings")] public InteractionTimingsSpec InteractionTimings { get; set; } = new();
 
+    public sealed class ConfigurableToolSpec
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("displayName")] public string DisplayName { get; set; } = "";
+    }
+
     public sealed class AgentIntegrationSpec
     {
         [JsonPropertyName("enabled")] public bool Enabled { get; set; } = true;
@@ -155,6 +161,7 @@ public sealed class CharacterFSMSpec
         [JsonPropertyName("workLimitDurationSeconds")] public double WorkLimitDurationSeconds { get; set; } = 10.0;
         [JsonPropertyName("workStaleTimeoutSeconds")] public double WorkStaleTimeoutSeconds { get; set; } = 180.0;
         [JsonPropertyName("toolCharacterMapping")] public Dictionary<string, string> ToolCharacterMapping { get; set; } = new();
+        [JsonPropertyName("configurableTools")] public List<ConfigurableToolSpec> ConfigurableTools { get; set; } = new();
     }
 
     public sealed class CharacterProfileSpec

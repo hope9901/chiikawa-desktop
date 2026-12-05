@@ -192,22 +192,26 @@ public final class OverlayView: NSView {
 
     // MARK: - AI Agent Integration Event Handling
 
-    public func resolveCharacterID(forTool tool: String?, explicitCharacter: String?) -> String {
+    public func resolveCharacterID(forTool tool: String?, explicitCharacter: String?) -> String? {
         if let explicit = explicitCharacter?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
            specBundle.characterFSM.defaultCharacters.contains(where: { $0.id == explicit }) {
             return explicit
         }
         let mapping = specBundle.characterFSM.agentIntegration?.toolCharacterMapping ?? [:]
         let normalizedTool = (tool ?? "default").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if let mapped = mapping[normalizedTool],
-           specBundle.characterFSM.defaultCharacters.contains(where: { $0.id == mapped }) {
-            return mapped
+        let fallback = specBundle.characterFSM.defaultCharacters.first?.id ?? "hachiware"
+        let selected = UserPreferencesStore.shared.mappedCharacterID(
+            forTool: normalizedTool,
+            specMapping: mapping,
+            fallback: fallback
+        )
+        if selected == "none" {
+            return nil
         }
-        if let fallback = mapping["default"],
-           specBundle.characterFSM.defaultCharacters.contains(where: { $0.id == fallback }) {
-            return fallback
+        if specBundle.characterFSM.defaultCharacters.contains(where: { $0.id == selected }) {
+            return selected
         }
-        return specBundle.characterFSM.defaultCharacters.first?.id ?? "hachiware"
+        return fallback
     }
 
     public func handleAgentEvent(tool: String?, state: String, message: String?, explicitCharacter: String?) -> [String: Any] {
@@ -236,7 +240,14 @@ public final class OverlayView: NSView {
             return ["ok": false, "error": "Unsupported state: \(state)"]
         }
 
-        let targetID = resolveCharacterID(forTool: tool, explicitCharacter: explicitCharacter)
+        guard let targetID = resolveCharacterID(forTool: tool, explicitCharacter: explicitCharacter) else {
+            return [
+                "ok": true,
+                "tool": tool ?? "default",
+                "applied": false,
+                "reason": "Tool is mapped to none"
+            ]
+        }
         var summonedNow = false
 
         if !isCharacterActive(id: targetID) {
@@ -281,12 +292,27 @@ public final class OverlayView: NSView {
                 "speech": char.activeSpeechText ?? ""
             ]
         }
+        let baseMapping = specBundle.characterFSM.agentIntegration?.toolCharacterMapping ?? [:]
+        let fallbackID = specBundle.characterFSM.defaultCharacters.first?.id ?? "hachiware"
+        var effectiveMapping: [String: String] = [:]
+        let tools = specBundle.characterFSM.agentIntegration?.configurableTools ?? [
+            CharacterFSMSpec.ConfigurableToolSpec(id: "claude", displayName: "Claude Code"),
+            CharacterFSMSpec.ConfigurableToolSpec(id: "chatgpt", displayName: "ChatGPT"),
+            CharacterFSMSpec.ConfigurableToolSpec(id: "antigravity", displayName: "Antigravity")
+        ]
+        for t in tools {
+            effectiveMapping[t.id] = UserPreferencesStore.shared.mappedCharacterID(
+                forTool: t.id,
+                specMapping: baseMapping,
+                fallback: fallbackID
+            )
+        }
         return [
             "ok": true,
             "agentConnected": isAgentConnected,
             "songFeatureEnabled": isSongFeatureEnabled,
             "activeCharacters": activeList,
-            "toolCharacterMapping": specBundle.characterFSM.agentIntegration?.toolCharacterMapping ?? [:]
+            "toolCharacterMapping": effectiveMapping
         ]
     }
 
@@ -488,6 +514,7 @@ public final class OverlayView: NSView {
         menu.addItem(rosterMenuItem)
 
         menu.addItem(makeDefaultStartupSubmenuItem())
+        menu.addItem(makeAgentMappingSubmenuItem())
 
         menu.addItem(.separator())
 
@@ -515,6 +542,74 @@ public final class OverlayView: NSView {
 
     @objc private func contextToggleSongFeature() {
         delegate?.overlayViewRequestToggleSongFeature()
+    }
+
+    public func makeAgentMappingSubmenuItem() -> NSMenuItem {
+        let rootSubmenu = NSMenu(title: "AI 모델 ↔ 캐릭터 연결")
+        let baseMapping = specBundle.characterFSM.agentIntegration?.toolCharacterMapping ?? [:]
+        let fallbackID = specBundle.characterFSM.defaultCharacters.first?.id ?? "hachiware"
+        let tools = specBundle.characterFSM.agentIntegration?.configurableTools ?? [
+            CharacterFSMSpec.ConfigurableToolSpec(id: "claude", displayName: "Claude Code"),
+            CharacterFSMSpec.ConfigurableToolSpec(id: "chatgpt", displayName: "ChatGPT"),
+            CharacterFSMSpec.ConfigurableToolSpec(id: "antigravity", displayName: "Antigravity")
+        ]
+
+        for tool in tools {
+            let currentID = UserPreferencesStore.shared.mappedCharacterID(
+                forTool: tool.id,
+                specMapping: baseMapping,
+                fallback: fallbackID
+            )
+            let currentLabel: String
+            if currentID == "none" {
+                currentLabel = "연결 안 함"
+            } else {
+                currentLabel = specBundle.characterFSM.defaultCharacters.first(where: { $0.id == currentID })?.displayName ?? currentID
+            }
+
+            let toolSubmenu = NSMenu(title: tool.displayName)
+            for profile in specBundle.characterFSM.defaultCharacters {
+                let item = NSMenuItem(
+                    title: profile.displayName,
+                    action: #selector(contextSelectToolCharacter(_:)),
+                    keyEquivalent: ""
+                )
+                item.state = (currentID == profile.id) ? .on : .off
+                item.representedObject = ["tool": tool.id, "character": profile.id]
+                item.target = self
+                toolSubmenu.addItem(item)
+            }
+            toolSubmenu.addItem(.separator())
+            let noneItem = NSMenuItem(
+                title: "연결 안 함 (None)",
+                action: #selector(contextSelectToolCharacter(_:)),
+                keyEquivalent: ""
+            )
+            noneItem.state = (currentID == "none") ? .on : .off
+            noneItem.representedObject = ["tool": tool.id, "character": "none"]
+            noneItem.target = self
+            toolSubmenu.addItem(noneItem)
+
+            let toolItem = NSMenuItem(
+                title: "\(tool.displayName) → \(currentLabel)",
+                action: nil,
+                keyEquivalent: ""
+            )
+            toolItem.submenu = toolSubmenu
+            rootSubmenu.addItem(toolItem)
+        }
+
+        let rootItem = NSMenuItem(title: "AI 모델 ↔ 캐릭터 연결 설정", action: nil, keyEquivalent: "")
+        rootItem.submenu = rootSubmenu
+        return rootItem
+    }
+
+    @objc private func contextSelectToolCharacter(_ sender: NSMenuItem) {
+        guard let info = sender.representedObject as? [String: String],
+              let toolID = info["tool"],
+              let charID = info["character"] else { return }
+        UserPreferencesStore.shared.setMappedCharacterID(charID, forTool: toolID)
+        delegate?.overlayViewDidChangeActiveCharacters()
     }
 
     public func makeScaleSliderMenuItem() -> NSMenuItem {
