@@ -545,6 +545,7 @@ public final class OverlayView: NSView {
 
         menu.addItem(makeDefaultStartupSubmenuItem())
         menu.addItem(makeAgentMappingSubmenuItem())
+        menu.addItem(makeAgentAutoConnectSubmenuItem())
 
         menu.addItem(.separator())
 
@@ -660,6 +661,58 @@ public final class OverlayView: NSView {
             fallback: fallbackID
         )
         delegate?.overlayViewDidChangeActiveCharacters()
+    }
+
+    public func makeAgentAutoConnectSubmenuItem() -> NSMenuItem {
+        let submenu = NSMenu(title: "AI 툴 자동 연결 설정")
+
+        let claudeOn = AgentIntegrationInstaller.shared.isClaudeHooksInstalled()
+        let claudeItem = NSMenuItem(
+            title: claudeOn ? "Claude Code 연결됨" : "Claude Code 자동 연결하기",
+            action: #selector(contextToggleClaudeHooks),
+            keyEquivalent: ""
+        )
+        claudeItem.state = claudeOn ? .on : .off
+        claudeItem.target = self
+        submenu.addItem(claudeItem)
+
+        let agyOn = AgentIntegrationInstaller.shared.isAntigravityHooksInstalled()
+        let agyItem = NSMenuItem(
+            title: agyOn ? "Antigravity 연결됨" : "Antigravity 자동 연결하기",
+            action: #selector(contextToggleAntigravityHooks),
+            keyEquivalent: ""
+        )
+        agyItem.state = agyOn ? .on : .off
+        agyItem.target = self
+        submenu.addItem(agyItem)
+
+        submenu.addItem(.separator())
+
+        let gptItem = NSMenuItem(
+            title: "ChatGPT 확장프로그램 폴더 열기",
+            action: #selector(contextOpenChatGPTExtensionFolder),
+            keyEquivalent: ""
+        )
+        gptItem.target = self
+        submenu.addItem(gptItem)
+
+        let rootItem = NSMenuItem(title: "AI 툴 자동 연결 설정", action: nil, keyEquivalent: "")
+        rootItem.submenu = submenu
+        return rootItem
+    }
+
+    @objc private func contextToggleClaudeHooks() {
+        AgentIntegrationInstaller.shared.toggleClaudeHooks()
+        delegate?.overlayViewDidChangeActiveCharacters()
+    }
+
+    @objc private func contextToggleAntigravityHooks() {
+        AgentIntegrationInstaller.shared.toggleAntigravityHooks()
+        delegate?.overlayViewDidChangeActiveCharacters()
+    }
+
+    @objc private func contextOpenChatGPTExtensionFolder() {
+        AgentIntegrationInstaller.shared.openChatGPTExtensionFolder()
     }
 
     public func makeScaleSliderMenuItem() -> NSMenuItem {

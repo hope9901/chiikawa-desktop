@@ -112,6 +112,7 @@ public sealed class OverlayWindow : Window
 
         _timer.Start();
         StartAgentBridge();
+        AgentIntegrationInstaller.Shared.AutoConfigureOnStartup();
 
         DiagnosticsLog.Write("Display", DiagnosticsLog.DescribeDisplay(this));
         DiagnosticsLog.Write("World at startup", DiagnosticsLog.DescribeWorld(_windowTracker.PollPlatforms(force: true), Characters));
@@ -623,6 +624,35 @@ public sealed class OverlayWindow : Window
             mappingRoot.Items.Add(toolMenu);
         }
         menu.Items.Add(mappingRoot);
+
+        // AI tool auto-connect submenu
+        var connectRoot = new MenuItem { Header = "AI 툴 자동 연결 설정" };
+        bool claudeOn = AgentIntegrationInstaller.Shared.IsClaudeHooksInstalled();
+        var claudeConnectItem = new MenuItem
+        {
+            Header = claudeOn ? "Claude Code 연결됨" : "Claude Code 자동 연결하기",
+            IsChecked = claudeOn,
+            IsCheckable = true
+        };
+        claudeConnectItem.Click += (_, _) => AgentIntegrationInstaller.Shared.ToggleClaudeHooks();
+        connectRoot.Items.Add(claudeConnectItem);
+
+        bool agyOn = AgentIntegrationInstaller.Shared.IsAntigravityHooksInstalled();
+        var agyConnectItem = new MenuItem
+        {
+            Header = agyOn ? "Antigravity 연결됨" : "Antigravity 자동 연결하기",
+            IsChecked = agyOn,
+            IsCheckable = true
+        };
+        agyConnectItem.Click += (_, _) => AgentIntegrationInstaller.Shared.ToggleAntigravityHooks();
+        connectRoot.Items.Add(agyConnectItem);
+
+        connectRoot.Items.Add(new Separator());
+        var gptFolderItem = new MenuItem { Header = "ChatGPT 확장프로그램 폴더 열기" };
+        gptFolderItem.Click += (_, _) => AgentIntegrationInstaller.Shared.OpenChatGPTExtensionFolder();
+        connectRoot.Items.Add(gptFolderItem);
+
+        menu.Items.Add(connectRoot);
 
         // Scale slider with 1/4, 2/4, 3/4 magnetic detents and 5 tier labels
         var range = _specBundle.PhysicsAndWorld.CharacterDimensions.ScaleRange;

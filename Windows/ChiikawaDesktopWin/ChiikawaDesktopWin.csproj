@@ -52,12 +52,16 @@
     <Content Include="..\..\assets\**\*.png;..\..\assets\**\*.mp3;..\..\assets\**\*.wav;..\..\assets\**\*.m4a" Link="assets\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="..\..\integrations\**\*.ps1;..\..\integrations\**\*.py;..\..\integrations\**\*.js;..\..\integrations\**\*.json;..\..\integrations\**\*.md" Link="integrations\%(RecursiveDir)%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <!-- Single-file EXE: resources are embedded and unpacked by AppResources.cs. -->
   <ItemGroup Condition="'$(PublishSingleFile)' == 'true'">
     <EmbeddedResource Include="..\..\spec\**\*.json" LogicalName="res/spec/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
     <EmbeddedResource Include="..\..\assets\**\*.png;..\..\assets\**\*.mp3;..\..\assets\**\*.wav;..\..\assets\**\*.m4a" LogicalName="res/assets/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="..\..\integrations\**\*.ps1;..\..\integrations\**\*.py;..\..\integrations\**\*.js;..\..\integrations\**\*.json;..\..\integrations\**\*.md" LogicalName="res/integrations/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
 
 </Project>

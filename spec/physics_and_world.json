@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.6.0",
+  "schemaVersion": "2.0.0",
   "coordinateSystem": {
     "origin": "bottom-left",
     "units": "logical_pixels (points)",

@@ -40,6 +40,9 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 
 cp "$BUILD_DIR/ChiikawaDesktop" "$APP_BUNDLE/Contents/MacOS/ChiikawaDesktop"
 cp -R "$PROJECT_DIR/spec" "$APP_BUNDLE/Contents/Resources/spec"
+if [ -d "$PROJECT_DIR/integrations" ]; then
+  rsync -a --exclude='.DS_Store' --exclude='__pycache__' "$PROJECT_DIR/integrations/" "$APP_BUNDLE/Contents/Resources/integrations/"
+fi
 rsync -a \
   --exclude='.DS_Store' \
   --exclude='.gitkeep' \

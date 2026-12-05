@@ -17,6 +17,8 @@ public sealed class UserPreferencesStore
         public List<string> StartupCharacters { get; set; } = new();
         public double StartupScale { get; set; } = 0.0;
         public Dictionary<string, string> AgentToolCharacterMap { get; set; } = new();
+        public bool OptOutClaudeAutoConnect { get; set; }
+        public bool OptOutAntigravityAutoConnect { get; set; }
     }
 
     private readonly string _prefsFilePath;
@@ -145,6 +147,18 @@ public sealed class UserPreferencesStore
         }
         _data.AgentToolCharacterMap[key] = characterId;
         Save();
+    }
+
+    public bool OptOutClaudeAutoConnect
+    {
+        get => _data.OptOutClaudeAutoConnect;
+        set { _data.OptOutClaudeAutoConnect = value; Save(); }
+    }
+
+    public bool OptOutAntigravityAutoConnect
+    {
+        get => _data.OptOutAntigravityAutoConnect;
+        set { _data.OptOutAntigravityAutoConnect = value; Save(); }
     }
 
     public string? LinkedToolIdForCharacter(

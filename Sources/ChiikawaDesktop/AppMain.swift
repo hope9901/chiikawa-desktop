@@ -60,9 +60,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
             _ = overlayView.spawnCharacter(id: id)
         }
 
+        setupAgentBridgeServer()
+        AgentIntegrationInstaller.shared.autoConfigureOnStartup()
         setupStatusBarMenu()
         setupWorkspaceObservers()
-        setupAgentBridgeServer()
 
         scheduleAdaptiveTimer(interval: overlayView.recommendedTimerInterval)
     }
@@ -225,6 +226,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
 
         menu.addItem(overlayView.makeDefaultStartupSubmenuItem())
         menu.addItem(overlayView.makeAgentMappingSubmenuItem())
+        menu.addItem(overlayView.makeAgentAutoConnectSubmenuItem())
 
         let loginItem = NSMenuItem(
             title: "시작프로그램 등록 (로그인 시 자동 실행)",
