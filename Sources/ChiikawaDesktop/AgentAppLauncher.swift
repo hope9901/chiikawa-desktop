@@ -1,7 +1,7 @@
 import AppKit
 
-/// Opens or brings to front the desktop app / terminal prompt / web URL associated
-/// with a linked AI tool when the user single-clicks that tool's mapped character.
+/// Opens, reopens (even if all windows were closed), or brings to front the desktop app /
+/// terminal prompt / web URL associated with a linked AI tool when the user clicks its character.
 public enum AgentAppLauncher {
     public static func openApp(forTool rawTool: String) {
         let tool = UserPreferencesStore.canonicalToolKey(rawTool)
@@ -17,72 +17,129 @@ public enum AgentAppLauncher {
         }
     }
 
-    private static func activateRunningApp(matching predicates: [String]) -> Bool {
-        let apps = NSWorkspace.shared.runningApplications
-        for token in predicates {
-            let needle = token.lowercased()
-            if let app = apps.first(where: {
-                ($0.localizedName?.lowercased().contains(needle) ?? false) ||
-                ($0.bundleIdentifier?.lowercased().contains(needle) ?? false)
-            }) {
-                app.unhide()
-                app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
-                return true
+    /// Uses NSWorkspace.openApplication (the same reopen action as clicking a Dock icon),
+    /// which launches the app if quit, opens a new window if all windows were closed,
+    /// or brings existing windows to the front if already open.
+    @discardableResult
+    private static func launchOrReopenApp(bundleIDs: [String], fallbackPaths: [String]) -> Bool {
+        let ws = NSWorkspace.shared
+        let fm = FileManager.default
+
+        var targetURL: URL?
+        for bid in bundleIDs {
+            if let url = ws.urlForApplication(withBundleIdentifier: bid) {
+                targetURL = url
+                break
             }
         }
-        return false
-    }
-
-    private static func openInstalledApp(atPaths paths: [String]) -> Bool {
-        let fm = FileManager.default
-        for path in paths where fm.fileExists(atPath: path) {
-            let url = URL(fileURLWithPath: path)
-            let cfg = NSWorkspace.OpenConfiguration()
-            cfg.activates = true
-            NSWorkspace.shared.openApplication(at: url, configuration: cfg, completionHandler: nil)
-            return true
+        if targetURL == nil {
+            for path in fallbackPaths where fm.fileExists(atPath: path) {
+                targetURL = URL(fileURLWithPath: path)
+                break
+            }
         }
-        return false
+        if targetURL == nil {
+            for bid in bundleIDs {
+                if let running = ws.runningApplications.first(where: {
+                    $0.activationPolicy == .regular &&
+                    ($0.bundleIdentifier?.lowercased() == bid.lowercased())
+                }), let url = running.bundleURL {
+                    targetURL = url
+                    break
+                }
+            }
+        }
+
+        guard let appURL = targetURL else { return false }
+
+        // If already running as a regular GUI app, unhide first then call openApplication so closed windows reopen
+        if let running = ws.runningApplications.first(where: {
+            $0.activationPolicy == .regular && $0.bundleURL == appURL
+        }) {
+            running.unhide()
+        }
+
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = true
+        cfg.hidesOthers = false
+        ws.openApplication(at: appURL, configuration: cfg) { app, _ in
+            if let app {
+                DispatchQueue.main.async {
+                    app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+                }
+            }
+        }
+        return true
     }
 
     private static func openChatGPT() {
-        if activateRunningApp(matching: ["com.openai.chat", "chatgpt"]) { return }
-        if openInstalledApp(atPaths: [
-            "/Applications/ChatGPT.app",
-            "\(NSHomeDirectory())/Applications/ChatGPT.app"
-        ]) { return }
+        if launchOrReopenApp(
+            bundleIDs: ["com.openai.codex", "com.openai.chat"],
+            fallbackPaths: [
+                "/Applications/ChatGPT.app",
+                "\(NSHomeDirectory())/Applications/ChatGPT.app"
+            ]
+        ) {
+            return
+        }
         if let url = URL(string: "https://chatgpt.com") {
             NSWorkspace.shared.open(url)
         }
     }
 
     private static func openAntigravity() {
-        if activateRunningApp(matching: ["antigravity"]) { return }
-        if openInstalledApp(atPaths: [
-            "/Applications/Antigravity.app",
-            "\(NSHomeDirectory())/Applications/Antigravity.app"
-        ]) { return }
+        if launchOrReopenApp(
+            bundleIDs: ["com.google.antigravity"],
+            fallbackPaths: [
+                "/Applications/Antigravity.app",
+                "\(NSHomeDirectory())/Applications/Antigravity.app"
+            ]
+        ) {
+            return
+        }
         if let url = URL(string: "https://gemini.google.com") {
             NSWorkspace.shared.open(url)
         }
     }
 
     private static func openClaudeCode() {
-        // Prefer bringing an already-running terminal/IDE (where Claude Code runs) to front
-        if activateRunningApp(matching: [
+        // 1. If a regular terminal or Claude/IDE app is already running, reopen/focus it
+        let ws = NSWorkspace.shared
+        let preferredBundleIDs = [
             "com.googlecode.iterm2",
             "dev.warp.warp-stable",
             "com.mitchellh.ghostty",
             "com.github.wez.wezterm",
-            "com.apple.terminal",
+            "com.apple.Terminal",
+            "com.anthropic.claudefordesktop",
             "com.todesktop.230313mzl4w4u92", // Cursor
-            "com.microsoft.vscode",
-            "com.anthropic.claudefordesktop"
-        ]) {
+            "com.microsoft.VSCode"
+        ]
+        for bid in preferredBundleIDs {
+            if let running = ws.runningApplications.first(where: {
+                $0.activationPolicy == .regular &&
+                ($0.bundleIdentifier?.caseInsensitiveCompare(bid) == .orderedSame)
+            }), let appURL = running.bundleURL {
+                running.unhide()
+                let cfg = NSWorkspace.OpenConfiguration()
+                cfg.activates = true
+                ws.openApplication(at: appURL, configuration: cfg, completionHandler: nil)
+                return
+            }
+        }
+
+        // 2. If Claude desktop app is installed, launch it
+        if launchOrReopenApp(
+            bundleIDs: ["com.anthropic.claudefordesktop"],
+            fallbackPaths: [
+                "/Applications/Claude.app",
+                "\(NSHomeDirectory())/Applications/Claude.app"
+            ]
+        ) {
             return
         }
 
-        // Otherwise open Terminal with a fresh `claude` prompt
+        // 3. Otherwise open Terminal with a fresh `claude` prompt
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         proc.arguments = [

@@ -443,18 +443,15 @@ public final class OverlayView: NSView {
         guard let target = grabbedCharacter else { return }
         let oldRect = target.dirtyRect
         let wasDragged = (target.state == .draggedStruggle)
-        let wasWorkState = (target.state == .workActive || target.state == .workComplete || target.state == .workWait || target.state == .workLimit)
         target.handleMouseUp(at: virtualPt)
         grabbedCharacter = nil
         invalidateVirtualRect(oldRect.union(target.dirtyRect))
         updateWindowClickThroughState()
 
         let openOnClick = specBundle.characterFSM.agentIntegration?.openLinkedAppOnCharacterClick ?? true
-        if !wasDragged && openOnClick {
-            let shouldOpenLinkedApp = !isSongFeatureEnabled || !target.profile.playsSongOnClick || wasWorkState
-            if shouldOpenLinkedApp, let linkedTool = linkedToolID(forCharacter: target.profile.id) {
-                AgentAppLauncher.openApp(forTool: linkedTool)
-            }
+        if !wasDragged && openOnClick,
+           let linkedTool = linkedToolID(forCharacter: target.profile.id) {
+            AgentAppLauncher.openApp(forTool: linkedTool)
         }
     }
 

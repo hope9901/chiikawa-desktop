@@ -469,8 +469,6 @@ public sealed class OverlayWindow : Window
         {
             var target = _grabbedCharacter;
             bool wasDragged = target.State == CharacterStateID.DRAGGED_STRUGGLE;
-            bool wasWorkState = target.State is CharacterStateID.WORK_ACTIVE or CharacterStateID.WORK_COMPLETE
-                or CharacterStateID.WORK_WAIT or CharacterStateID.WORK_LIMIT;
             _grabbedCharacter = null;
             target.HandleMouseUp(bottomLeftPt);
             UpdateClickThroughState();
@@ -478,18 +476,14 @@ public sealed class OverlayWindow : Window
             bool openOnClick = _specBundle.CharacterFSM.AgentIntegration?.OpenLinkedAppOnCharacterClick ?? true;
             if (!wasDragged && openOnClick)
             {
-                bool shouldOpenLinkedApp = !IsSongFeatureEnabled || !target.Profile.PlaysSongOnClick || wasWorkState;
-                if (shouldOpenLinkedApp)
+                var baseMap = _specBundle.CharacterFSM.AgentIntegration?.ToolCharacterMapping;
+                string fallbackId = _specBundle.CharacterFSM.DefaultCharacters.FirstOrDefault()?.Id ?? "hachiware";
+                var toolIds = GetConfigurableTools().Select(t => t.Id);
+                string? linkedTool = UserPreferencesStore.Shared.LinkedToolIdForCharacter(
+                    target.Profile.Id, toolIds, baseMap, fallbackId);
+                if (!string.IsNullOrEmpty(linkedTool))
                 {
-                    var baseMap = _specBundle.CharacterFSM.AgentIntegration?.ToolCharacterMapping;
-                    string fallbackId = _specBundle.CharacterFSM.DefaultCharacters.FirstOrDefault()?.Id ?? "hachiware";
-                    var toolIds = GetConfigurableTools().Select(t => t.Id);
-                    string? linkedTool = UserPreferencesStore.Shared.LinkedToolIdForCharacter(
-                        target.Profile.Id, toolIds, baseMap, fallbackId);
-                    if (!string.IsNullOrEmpty(linkedTool))
-                    {
-                        AgentAppLauncher.OpenApp(linkedTool);
-                    }
+                    AgentAppLauncher.OpenApp(linkedTool);
                 }
             }
         }
