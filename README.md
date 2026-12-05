@@ -16,7 +16,11 @@
 
 ## 🚀 다운로드 및 설치 방법
 
-### 📥 바로 다운로드 (최신 버전)
+원하시는 버전을 골라 다운로드하세요.
+- **기본형 (`v1.5.9`)**: 순수 데스크톱 펫 (창 위 산책, 점프, 등반, 노래, 마우스 반응)
+- **확장형 (`v2.0.0` · AI 연동 버전)**: 기본형 전체 기능 + **Claude Code · Antigravity · ChatGPT** 실시간 작업/완료/토큰 경고 연동, 1:1 캐릭터 매핑, 클릭 시 앱 열기, 노래 ON/OFF 토글
+
+### 📥 기본형 다운로드 (`v1.5.9`)
 
 | 운영체제 | 다운로드 | 비고 |
 | --- | --- | --- |
@@ -25,6 +29,16 @@
 | Windows (백신 때문에 실행이 안 될 때) | [ChiikawaDesktop-Windows-x64-portable.zip](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-Windows-x64-portable.zip) | 압축을 풀고 폴더 안의 `ChiikawaDesktop.exe` 실행 |
 | **macOS 13 이상** | [**ChiikawaDesktop-macOS.dmg**](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-macOS.dmg) | Apple Silicon / Intel Mac 공용 ([zip 버전](https://github.com/hope9901/chiikawa-desktop/releases/latest/download/ChiikawaDesktop-macOS.zip)) |
 
+### 🤖 확장형 다운로드 — AI 툴 연동 버전 (`v2.0.0`)
+
+| 운영체제 | 다운로드 | 비고 |
+| --- | --- | --- |
+| **Windows 10 / 11** (일반 PC) | [**ChiikawaDesktop-Windows-x64.exe (v2.0.0)**](https://github.com/hope9901/chiikawa-desktop/releases/download/v2.0.0/ChiikawaDesktop-Windows-x64.exe) | 로컬 브릿지 & PowerShell Hook 내장 (Python 불필요) |
+| **Windows 11** (ARM 노트북) | [ChiikawaDesktop-Windows-arm64.exe (v2.0.0)](https://github.com/hope9901/chiikawa-desktop/releases/download/v2.0.0/ChiikawaDesktop-Windows-arm64.exe) | Snapdragon 등 ARM 프로세서 PC |
+| Windows (백신 때문에 실행이 안 될 때) | [ChiikawaDesktop-Windows-x64-portable.zip (v2.0.0)](https://github.com/hope9901/chiikawa-desktop/releases/download/v2.0.0/ChiikawaDesktop-Windows-x64-portable.zip) | 압축 해제 후 `ChiikawaDesktop.exe` 실행 |
+| **macOS 13 이상** | [**ChiikawaDesktop-macOS.dmg (v2.0.0)**](https://github.com/hope9901/chiikawa-desktop/releases/download/v2.0.0/ChiikawaDesktop-macOS.dmg) | Apple Silicon / Intel 공용 ([zip 버전](https://github.com/hope9901/chiikawa-desktop/releases/download/v2.0.0/ChiikawaDesktop-macOS.zip)) |
+
+> 💡 **v2.0.0 AI 연결 방법**: 앱 실행 시 로컬 브릿지(`127.0.0.1:47621`)가 자동 실행되며, Claude Code·Antigravity가 설치된 PC에서는 자동으로 연결됩니다. ChatGPT 웹 연동이나 수동 설정은 메뉴의 **`AI 툴 자동 연결 설정`** · **`AI 모델 ↔ 캐릭터 연결 설정`**에서 바로 변경할 수 있습니다. ([상세 가이드](https://github.com/hope9901/chiikawa-desktop/blob/v2/integrations/README.md))
 > 모든 버전과 변경 내역은 [Releases 페이지](https://github.com/hope9901/chiikawa-desktop/releases)에서 볼 수 있습니다.
 > 내 PC가 ARM인지 모르겠다면 `설정 → 시스템 → 정보 → 시스템 종류`를 확인해 주세요. *"x64 기반 프로세서"*라면 x64 파일을 받으면 됩니다.
 
