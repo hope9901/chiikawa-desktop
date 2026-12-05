@@ -12,6 +12,18 @@ public enum CharacterStateID: String {
     case fall = "FALL"
     case fallFromGrab = "FALL_FROM_GRAB"
     case tumble = "TUMBLE"
+    case workActive = "WORK_ACTIVE"
+    case workComplete = "WORK_COMPLETE"
+    case workWait = "WORK_WAIT"
+    case workLimit = "WORK_LIMIT"
+}
+
+public enum AgentEventKind: String {
+    case working = "working"
+    case complete = "complete"
+    case wait = "wait"
+    case limit = "limit"
+    case clear = "clear"
 }
 
 public final class CharacterEntity {
@@ -120,7 +132,7 @@ public final class CharacterEntity {
         switch state {
         case .draggedStruggle, .fall, .fallFromGrab, .tumble, .jumpStep:
             return true
-        case .walk, .idle, .climbWall, .climbRest, .cryClick:
+        case .walk, .idle, .climbWall, .climbRest, .cryClick, .workActive, .workComplete, .workWait, .workLimit:
             return false
         }
     }
@@ -586,6 +598,84 @@ public final class CharacterEntity {
             if stateElapsed >= targetStateDuration {
                 transition(to: .idle)
             }
+
+        case .workActive, .workComplete, .workWait, .workLimit:
+            vx = 0
+            vy = 0
+            if let resolved = physics.resolveStandingSupport(
+                currentX: x,
+                currentY: y,
+                charWidth: width,
+                charHeight: height,
+                previousPlatform: currentPlatform,
+                platforms: platforms
+            ) {
+                x = resolved.x
+                y = resolved.y
+                currentPlatform = resolved.segment
+            } else {
+                x = min(max(x, minScreenX), maxScreenX)
+                y = max(floorY, min(y, maxScreenY))
+                currentPlatform = nil
+                transition(to: .fall)
+                return
+            }
+
+            if stateElapsed >= targetStateDuration {
+                transition(to: .idle)
+            }
+        }
+    }
+
+    public func applyAgentEvent(_ kind: AgentEventKind, message: String? = nil) {
+        let trimmed = message?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let customMessage = (trimmed?.isEmpty == false) ? trimmed : nil
+        let agentSpec = fsmSpec.agentIntegration
+        let completeDur = agentSpec?.workCompleteDurationSeconds ?? 4.5
+        let limitDur = agentSpec?.workLimitDurationSeconds ?? 10.0
+        let staleDur = agentSpec?.workStaleTimeoutSeconds ?? 180.0
+
+        switch kind {
+        case .working:
+            AudioAssetPlayer.shared.stopSong(for: profile.id)
+            if state != .workActive {
+                transition(to: .workActive)
+            } else {
+                stateElapsed = 0.0
+            }
+            targetStateDuration = staleDur
+            let text = customMessage ?? speech(for: "WORK_ACTIVE", fallback: "열심히 일하는 중이야! 💻")
+            if !text.isEmpty { showSpeech(text, duration: 3.5) }
+
+        case .complete:
+            AudioAssetPlayer.shared.stopSong(for: profile.id)
+            transition(to: .workComplete)
+            targetStateDuration = completeDur
+            let text = customMessage ?? speech(for: "WORK_COMPLETE", fallback: "다 끝났다!! 수고했어! ✨")
+            if !text.isEmpty { showSpeech(text, duration: completeDur) }
+
+        case .wait:
+            AudioAssetPlayer.shared.stopSong(for: profile.id)
+            transition(to: .workWait)
+            targetStateDuration = staleDur
+            let text = customMessage ?? speech(for: "WORK_WAIT", fallback: "확인해 줄게 있어! 👀")
+            if !text.isEmpty { showSpeech(text, duration: 6.0) }
+
+        case .limit:
+            AudioAssetPlayer.shared.stopSong(for: profile.id)
+            transition(to: .workLimit)
+            targetStateDuration = limitDur
+            let text = customMessage ?? speech(for: "WORK_LIMIT", fallback: "앗.. 토큰이 다 떨어졌어..! 🪫")
+            if !text.isEmpty { showSpeech(text, duration: limitDur) }
+
+        case .clear:
+            switch state {
+            case .workActive, .workComplete, .workWait, .workLimit:
+                transition(to: .idle)
+                if let customMessage { showSpeech(customMessage, duration: 2.5) }
+            default:
+                break
+            }
         }
     }
 
@@ -733,6 +823,14 @@ public final class CharacterEntity {
         case .tumble:
             targetStateDuration = profile.tumbleDurationSeconds
             showSpeech(speech(for: "TUMBLE", fallback: "철푸덕..! @~@"))
+        case .workActive:
+            targetStateDuration = fsmSpec.agentIntegration?.workStaleTimeoutSeconds ?? 180.0
+        case .workComplete:
+            targetStateDuration = fsmSpec.agentIntegration?.workCompleteDurationSeconds ?? 4.5
+        case .workWait:
+            targetStateDuration = fsmSpec.agentIntegration?.workStaleTimeoutSeconds ?? 180.0
+        case .workLimit:
+            targetStateDuration = fsmSpec.agentIntegration?.workLimitDurationSeconds ?? 10.0
         }
     }
 }

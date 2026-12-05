@@ -29,6 +29,7 @@ public sealed class OverlayWindow : Window
     private bool _isClickThrough = true;
     private CharacterEntity? _grabbedCharacter;
     private Forms.NotifyIcon? _trayIcon;
+    private AgentBridgeServer? _agentBridge;
     private readonly Dictionary<Guid, int> _lastVisualFingerprints = new();
 
     public List<CharacterEntity> Characters { get; } = new();
@@ -59,7 +60,11 @@ public sealed class OverlayWindow : Window
         Content = _canvas;
 
         Loaded += OnLoaded;
-        Closing += (_, _) => _trayIcon?.Dispose();
+        Closing += (_, _) =>
+        {
+            _agentBridge?.Dispose();
+            _trayIcon?.Dispose();
+        };
 
         _lastUpdateTimestamp = _uptime.Elapsed.TotalSeconds;
         _timer = new DispatcherTimer(DispatcherPriority.Render)
@@ -93,6 +98,7 @@ public sealed class OverlayWindow : Window
         }
 
         _timer.Start();
+        StartAgentBridge();
 
         DiagnosticsLog.Write("Display", DiagnosticsLog.DescribeDisplay(this));
         DiagnosticsLog.Write("World at startup", DiagnosticsLog.DescribeWorld(_windowTracker.PollPlatforms(force: true), Characters));
@@ -139,6 +145,113 @@ public sealed class OverlayWindow : Window
     {
         if (IsCharacterActive(id)) RemoveCharacter(id);
         else SpawnCharacter(id);
+    }
+
+    private void StartAgentBridge()
+    {
+        var cfg = _specBundle.CharacterFSM.AgentIntegration;
+        if (cfg == null || !cfg.Enabled) return;
+
+        _agentBridge = new AgentBridgeServer(
+            cfg.Port,
+            payload => Dispatcher.Invoke(() => HandleAgentEvent(payload.Tool, payload.State, payload.Message, payload.Character)),
+            () => Dispatcher.Invoke(GetAgentStatusSnapshot));
+        _agentBridge.Start();
+    }
+
+    private string ResolveCharacterId(string? tool, string? explicitCharacter)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitCharacter))
+        {
+            string exp = explicitCharacter.Trim().ToLowerInvariant();
+            if (_specBundle.CharacterFSM.DefaultCharacters.Any(c => c.Id == exp)) return exp;
+        }
+        var mapping = _specBundle.CharacterFSM.AgentIntegration?.ToolCharacterMapping;
+        string normalizedTool = string.IsNullOrWhiteSpace(tool) ? "default" : tool.Trim().ToLowerInvariant();
+        if (mapping != null && mapping.TryGetValue(normalizedTool, out var mapped) &&
+            _specBundle.CharacterFSM.DefaultCharacters.Any(c => c.Id == mapped))
+        {
+            return mapped;
+        }
+        if (mapping != null && mapping.TryGetValue("default", out var fallback) &&
+            _specBundle.CharacterFSM.DefaultCharacters.Any(c => c.Id == fallback))
+        {
+            return fallback;
+        }
+        return _specBundle.CharacterFSM.DefaultCharacters.FirstOrDefault()?.Id ?? "hachiware";
+    }
+
+    private Dictionary<string, object?> HandleAgentEvent(string? tool, string state, string? message, string? explicitCharacter)
+    {
+        string normalized = state.Trim().ToLowerInvariant();
+        AgentEventKind? kind = normalized switch
+        {
+            "working" or "work" or "busy" or "running" or "thinking" or "work_active" => AgentEventKind.Working,
+            "complete" or "completed" or "done" or "success" or "work_complete" => AgentEventKind.Complete,
+            "wait" or "waiting" or "permission" or "input" or "work_wait" => AgentEventKind.Wait,
+            "limit" or "token_limit" or "rate_limit" or "quota" or "warning" or "error" or "work_limit" => AgentEventKind.Limit,
+            "clear" or "idle" or "reset" or "stop" => AgentEventKind.Clear,
+            _ => null
+        };
+
+        if (kind == null)
+        {
+            return new Dictionary<string, object?> { ["ok"] = false, ["error"] = $"Unsupported state: {state}" };
+        }
+
+        string targetId = ResolveCharacterId(tool, explicitCharacter);
+        bool summonedNow = false;
+        if (!IsCharacterActive(targetId))
+        {
+            bool autoSummon = _specBundle.CharacterFSM.AgentIntegration?.AutoSummonMappedCharacter ?? true;
+            if (kind != AgentEventKind.Clear && autoSummon)
+            {
+                summonedNow = SpawnCharacter(targetId);
+            }
+        }
+
+        var entity = Characters.FirstOrDefault(c => c.Profile.Id == targetId);
+        if (entity == null)
+        {
+            return new Dictionary<string, object?>
+            {
+                ["ok"] = true,
+                ["character"] = targetId,
+                ["applied"] = false,
+                ["reason"] = "Character not active"
+            };
+        }
+
+        entity.ApplyAgentEvent(kind.Value, message);
+        _lastVisualFingerprints.Remove(entity.InstanceID);
+        _canvas.InvalidateVisual();
+
+        return new Dictionary<string, object?>
+        {
+            ["ok"] = true,
+            ["tool"] = tool ?? "default",
+            ["character"] = targetId,
+            ["state"] = entity.State.ToString(),
+            ["autoSummoned"] = summonedNow
+        };
+    }
+
+    private Dictionary<string, object?> GetAgentStatusSnapshot()
+    {
+        var active = Characters.Select(c => new Dictionary<string, object?>
+        {
+            ["id"] = c.Profile.Id,
+            ["displayName"] = c.Profile.DisplayName,
+            ["state"] = c.State.ToString(),
+            ["speech"] = c.ActiveSpeechText ?? ""
+        }).ToList();
+
+        return new Dictionary<string, object?>
+        {
+            ["ok"] = true,
+            ["activeCharacters"] = active,
+            ["toolCharacterMapping"] = _specBundle.CharacterFSM.AgentIntegration?.ToolCharacterMapping ?? new Dictionary<string, string>()
+        };
     }
 
     public void SetScaleForAll(double scale)

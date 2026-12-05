@@ -87,7 +87,13 @@ public sealed class SpriteAssetRepository
             ? mapped
             : stateKey.ToLowerInvariant();
 
-        string fallbackFolder = state is CharacterStateID.JUMP_STEP or CharacterStateID.CLIMB_WALL ? "walk" : "idle";
+        string fallbackFolder = state switch
+        {
+            CharacterStateID.JUMP_STEP or CharacterStateID.CLIMB_WALL => "walk",
+            CharacterStateID.WORK_COMPLETE => "jump",
+            CharacterStateID.WORK_LIMIT => "cry_click",
+            _ => "idle"
+        };
 
         if (!_cache.TryGetValue($"{characterId}:{folderName}", out var frames) &&
             !_cache.TryGetValue($"{characterId}:{fallbackFolder}", out frames) &&

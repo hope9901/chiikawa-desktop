@@ -72,8 +72,12 @@ public final class SpriteAssetRepository {
         switch state {
         case .jumpStep, .climbWall:
             fallbackFolder = "walk"
-        case .climbRest:
+        case .climbRest, .workActive, .workWait:
             fallbackFolder = "idle"
+        case .workComplete:
+            fallbackFolder = "jump"
+        case .workLimit:
+            fallbackFolder = "cry_click"
         default:
             fallbackFolder = "idle"
         }

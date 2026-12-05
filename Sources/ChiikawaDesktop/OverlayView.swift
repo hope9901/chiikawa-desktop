@@ -8,6 +8,7 @@ public protocol OverlayViewDelegate: AnyObject {
     func overlayViewRequestToggleWandering()
     func overlayViewRequestToggleLaunchAtLogin()
     func overlayViewRequestSetScale(_ scale: Double)
+    func overlayViewDidChangeActiveCharacters()
     func overlayViewRequestQuit()
 }
 
@@ -143,6 +144,96 @@ public final class OverlayView: NSView {
             char.scaleFactor = scale
             invalidateVirtualRect(oldRect.union(char.dirtyRect))
         }
+    }
+
+    // MARK: - AI Agent Integration Event Handling
+
+    public func resolveCharacterID(forTool tool: String?, explicitCharacter: String?) -> String {
+        if let explicit = explicitCharacter?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           specBundle.characterFSM.defaultCharacters.contains(where: { $0.id == explicit }) {
+            return explicit
+        }
+        let mapping = specBundle.characterFSM.agentIntegration?.toolCharacterMapping ?? [:]
+        let normalizedTool = (tool ?? "default").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let mapped = mapping[normalizedTool],
+           specBundle.characterFSM.defaultCharacters.contains(where: { $0.id == mapped }) {
+            return mapped
+        }
+        if let fallback = mapping["default"],
+           specBundle.characterFSM.defaultCharacters.contains(where: { $0.id == fallback }) {
+            return fallback
+        }
+        return specBundle.characterFSM.defaultCharacters.first?.id ?? "hachiware"
+    }
+
+    public func handleAgentEvent(tool: String?, state: String, message: String?, explicitCharacter: String?) -> [String: Any] {
+        let normalizedState = state.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let kind: AgentEventKind
+        switch normalizedState {
+        case "working", "work", "busy", "running", "thinking", "work_active":
+            kind = .working
+        case "complete", "completed", "done", "success", "work_complete":
+            kind = .complete
+        case "wait", "waiting", "permission", "input", "work_wait":
+            kind = .wait
+        case "limit", "token_limit", "rate_limit", "quota", "warning", "error", "work_limit":
+            kind = .limit
+        case "clear", "idle", "reset", "stop":
+            kind = .clear
+        default:
+            return ["ok": false, "error": "Unsupported state: \(state)"]
+        }
+
+        let targetID = resolveCharacterID(forTool: tool, explicitCharacter: explicitCharacter)
+        var summonedNow = false
+
+        if !isCharacterActive(id: targetID) {
+            let autoSummon = specBundle.characterFSM.agentIntegration?.autoSummonMappedCharacter ?? true
+            if kind != .clear && autoSummon {
+                summonedNow = spawnCharacter(id: targetID)
+                if summonedNow {
+                    delegate?.overlayViewDidChangeActiveCharacters()
+                }
+            }
+        }
+
+        guard let entity = characters.first(where: { $0.profile.id == targetID }) else {
+            return [
+                "ok": true,
+                "character": targetID,
+                "applied": false,
+                "reason": "Character not active"
+            ]
+        }
+
+        let oldRect = entity.dirtyRect
+        entity.applyAgentEvent(kind, message: message)
+        lastVisualFingerprints.removeValue(forKey: entity.instanceID)
+        invalidateVirtualRect(oldRect.union(entity.dirtyRect))
+
+        return [
+            "ok": true,
+            "tool": tool ?? "default",
+            "character": targetID,
+            "state": entity.state.rawValue,
+            "autoSummoned": summonedNow
+        ]
+    }
+
+    public func agentStatusSnapshot() -> [String: Any] {
+        let activeList: [[String: Any]] = characters.map { char in
+            [
+                "id": char.profile.id,
+                "displayName": char.profile.displayName,
+                "state": char.state.rawValue,
+                "speech": char.activeSpeechText ?? ""
+            ]
+        }
+        return [
+            "ok": true,
+            "activeCharacters": activeList,
+            "toolCharacterMapping": specBundle.characterFSM.agentIntegration?.toolCharacterMapping ?? [:]
+        ]
     }
 
     // MARK: - Low-Resource Tick & Dirty-Rect Invalidation
@@ -584,6 +675,19 @@ public final class OverlayView: NSView {
                 tiltAngle = (char.facingRight ? -1.0 : 1.0) * (.pi * 0.45) * (1.0 - recover)
                 bobY = sin(recover * .pi) * 8.0
             }
+        case .workActive:
+            bobY = abs(sin(phase * 10.0)) * 2.0
+            tiltAngle = sin(phase * 10.0) * 0.04
+        case .workComplete:
+            bobY = abs(sin(phase * 12.0)) * 7.0
+            squashY = 1.0 + abs(sin(phase * 12.0)) * 0.05
+        case .workWait:
+            bobY = sin(phase * 4.5) * 2.0
+            tiltAngle = sin(phase * 3.0) * 0.08
+        case .workLimit:
+            bobY = sin(phase * 16.0) * 1.5
+            squashX = 1.05
+            squashY = 0.94
         }
 
         let bodyCenterX = centerX

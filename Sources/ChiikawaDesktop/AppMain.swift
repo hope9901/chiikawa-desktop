@@ -14,6 +14,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
     private var simulationTimer: Timer?
     private var currentTimerInterval: TimeInterval = 1.0 / 30.0
     private var isPausedForSleep: Bool = false
+    private var agentBridgeServer: AgentBridgeServer?
 
     public static func main() {
         let app = NSApplication.shared
@@ -61,8 +62,35 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
 
         setupStatusBarMenu()
         setupWorkspaceObservers()
+        setupAgentBridgeServer()
 
         scheduleAdaptiveTimer(interval: overlayView.recommendedTimerInterval)
+    }
+
+    public func applicationWillTerminate(_ notification: Notification) {
+        agentBridgeServer?.stop()
+    }
+
+    private func setupAgentBridgeServer() {
+        guard let cfg = specBundle.characterFSM.agentIntegration, cfg.enabled else { return }
+        let server = AgentBridgeServer(
+            port: cfg.port,
+            onEvent: { [weak self] payload in
+                guard let self else { return ["ok": false, "error": "App deallocated"] }
+                return self.overlayView.handleAgentEvent(
+                    tool: payload.tool,
+                    state: payload.state,
+                    message: payload.message,
+                    explicitCharacter: payload.character
+                )
+            },
+            onStatus: { [weak self] in
+                guard let self else { return ["ok": false] }
+                return self.overlayView.agentStatusSnapshot()
+            }
+        )
+        server.start()
+        self.agentBridgeServer = server
     }
 
     private func setupOverlayWindow() {
@@ -335,6 +363,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
 
     public func overlayViewRequestSetScale(_ scale: Double) {
         overlayView.setScaleForAll(scale)
+    }
+
+    public func overlayViewDidChangeActiveCharacters() {
+        rebuildStatusBarMenu()
     }
 
     public func overlayViewRequestToggleLaunchAtLogin() {

@@ -16,7 +16,20 @@ public enum CharacterStateID
     DRAGGED_STRUGGLE,
     FALL,
     FALL_FROM_GRAB,
-    TUMBLE
+    TUMBLE,
+    WORK_ACTIVE,
+    WORK_COMPLETE,
+    WORK_WAIT,
+    WORK_LIMIT
+}
+
+public enum AgentEventKind
+{
+    Working,
+    Complete,
+    Wait,
+    Limit,
+    Clear
 }
 
 public sealed class CharacterEntity
@@ -517,6 +530,93 @@ public sealed class CharacterEntity
                     Transition(CharacterStateID.IDLE);
                 }
                 break;
+
+            case CharacterStateID.WORK_ACTIVE:
+            case CharacterStateID.WORK_COMPLETE:
+            case CharacterStateID.WORK_WAIT:
+            case CharacterStateID.WORK_LIMIT:
+                Vx = 0;
+                Vy = 0;
+                if (_physics.ResolveStandingSupport(X, Y, Width, Height, CurrentPlatform, platforms) is { } resWork)
+                {
+                    X = resWork.X;
+                    Y = resWork.Y;
+                    CurrentPlatform = resWork.Segment;
+                }
+                else
+                {
+                    X = Math.Clamp(X, minScreenX, maxScreenX);
+                    Y = Math.Max(floorY, Math.Min(Y, maxScreenY));
+                    CurrentPlatform = null;
+                    Transition(CharacterStateID.FALL);
+                    return;
+                }
+
+                if (StateElapsed >= TargetStateDuration)
+                {
+                    Transition(CharacterStateID.IDLE);
+                }
+                break;
+        }
+    }
+
+    public void ApplyAgentEvent(AgentEventKind kind, string? message = null)
+    {
+        string? customMessage = string.IsNullOrWhiteSpace(message) ? null : message.Trim();
+        var agentSpec = _fsmSpec.AgentIntegration;
+        double completeDur = agentSpec?.WorkCompleteDurationSeconds ?? 4.5;
+        double limitDur = agentSpec?.WorkLimitDurationSeconds ?? 10.0;
+        double staleDur = agentSpec?.WorkStaleTimeoutSeconds ?? 180.0;
+
+        switch (kind)
+        {
+            case AgentEventKind.Working:
+                AudioAssetPlayer.Shared.StopSong(Profile.Id);
+                if (State != CharacterStateID.WORK_ACTIVE)
+                {
+                    Transition(CharacterStateID.WORK_ACTIVE);
+                }
+                else
+                {
+                    StateElapsed = 0.0;
+                }
+                TargetStateDuration = staleDur;
+                string workText = customMessage ?? SpeechFor("WORK_ACTIVE", "열심히 일하는 중이야! 💻");
+                if (!string.IsNullOrEmpty(workText)) ShowSpeech(workText, 3.5);
+                break;
+
+            case AgentEventKind.Complete:
+                AudioAssetPlayer.Shared.StopSong(Profile.Id);
+                Transition(CharacterStateID.WORK_COMPLETE);
+                TargetStateDuration = completeDur;
+                string doneText = customMessage ?? SpeechFor("WORK_COMPLETE", "다 끝났다!! 수고했어! ✨");
+                if (!string.IsNullOrEmpty(doneText)) ShowSpeech(doneText, completeDur);
+                break;
+
+            case AgentEventKind.Wait:
+                AudioAssetPlayer.Shared.StopSong(Profile.Id);
+                Transition(CharacterStateID.WORK_WAIT);
+                TargetStateDuration = staleDur;
+                string waitText = customMessage ?? SpeechFor("WORK_WAIT", "확인해 줄게 있어! 👀");
+                if (!string.IsNullOrEmpty(waitText)) ShowSpeech(waitText, 6.0);
+                break;
+
+            case AgentEventKind.Limit:
+                AudioAssetPlayer.Shared.StopSong(Profile.Id);
+                Transition(CharacterStateID.WORK_LIMIT);
+                TargetStateDuration = limitDur;
+                string limitText = customMessage ?? SpeechFor("WORK_LIMIT", "앗.. 토큰이 다 떨어졌어..! 🪫");
+                if (!string.IsNullOrEmpty(limitText)) ShowSpeech(limitText, limitDur);
+                break;
+
+            case AgentEventKind.Clear:
+                if (State is CharacterStateID.WORK_ACTIVE or CharacterStateID.WORK_COMPLETE
+                    or CharacterStateID.WORK_WAIT or CharacterStateID.WORK_LIMIT)
+                {
+                    Transition(CharacterStateID.IDLE);
+                    if (customMessage != null) ShowSpeech(customMessage, 2.5);
+                }
+                break;
         }
     }
 
@@ -651,10 +751,10 @@ public sealed class CharacterEntity
         }
     }
 
-    public void ShowSpeech(string text)
+    public void ShowSpeech(string text, double? durationSeconds = null)
     {
         ActiveSpeechText = text;
-        _speechTimer = _fsmSpec.InteractionTimings.SpeechBubbleDurationSeconds;
+        _speechTimer = durationSeconds ?? _fsmSpec.InteractionTimings.SpeechBubbleDurationSeconds;
     }
 
     public void Transition(CharacterStateID newState)
@@ -712,6 +812,18 @@ public sealed class CharacterEntity
             case CharacterStateID.TUMBLE:
                 TargetStateDuration = Profile.TumbleDurationSeconds;
                 ShowSpeech(SpeechFor("TUMBLE", "철푸덕..! @~@"));
+                break;
+            case CharacterStateID.WORK_ACTIVE:
+                TargetStateDuration = _fsmSpec.AgentIntegration?.WorkStaleTimeoutSeconds ?? 180.0;
+                break;
+            case CharacterStateID.WORK_COMPLETE:
+                TargetStateDuration = _fsmSpec.AgentIntegration?.WorkCompleteDurationSeconds ?? 4.5;
+                break;
+            case CharacterStateID.WORK_WAIT:
+                TargetStateDuration = _fsmSpec.AgentIntegration?.WorkStaleTimeoutSeconds ?? 180.0;
+                break;
+            case CharacterStateID.WORK_LIMIT:
+                TargetStateDuration = _fsmSpec.AgentIntegration?.WorkLimitDurationSeconds ?? 10.0;
                 break;
         }
     }

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.5.9",
+  "schemaVersion": "1.6.0",
   "initialState": "FALL",
   "maxCharacters": 4,
   "assetsRootDirectory": "assets",
@@ -13,7 +13,11 @@
     "DRAGGED_STRUGGLE": "dragged_struggle",
     "FALL": "fall",
     "FALL_FROM_GRAB": "fall",
-    "TUMBLE": "tumble"
+    "TUMBLE": "tumble",
+    "WORK_ACTIVE": "work",
+    "WORK_COMPLETE": "work_done",
+    "WORK_WAIT": "work_wait",
+    "WORK_LIMIT": "work_limit"
   },
   "stateAnimationFPS": {
     "IDLE": 6.0,
@@ -25,7 +29,30 @@
     "DRAGGED_STRUGGLE": 14.0,
     "FALL": 8.0,
     "FALL_FROM_GRAB": 8.0,
-    "TUMBLE": 8.0
+    "TUMBLE": 8.0,
+    "WORK_ACTIVE": 8.0,
+    "WORK_COMPLETE": 10.0,
+    "WORK_WAIT": 6.0,
+    "WORK_LIMIT": 8.0
+  },
+  "agentIntegration": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 47621,
+    "autoSummonMappedCharacter": true,
+    "workCompleteDurationSeconds": 4.5,
+    "workLimitDurationSeconds": 10.0,
+    "workStaleTimeoutSeconds": 180.0,
+    "toolCharacterMapping": {
+      "claude": "hachiware",
+      "claude-code": "hachiware",
+      "gemini": "chiikawa",
+      "gemini-cli": "chiikawa",
+      "gpt": "usagi",
+      "chatgpt": "usagi",
+      "codex": "usagi",
+      "default": "momonga"
+    }
   },
   "defaultCharacters": [
     {
@@ -53,7 +80,11 @@
         "DRAGGED_STRUGGLE": "으아아앙!! 놔줘~!! 💦",
         "FALL_FROM_GRAB": "와아아앗~!!",
         "TUMBLE": "철푸덕..! @~@",
-        "SONG_BUSY": "지금은 친구가 노래 부르는 중이야! 🎵"
+        "SONG_BUSY": "지금은 친구가 노래 부르는 중이야! 🎵",
+        "WORK_ACTIVE": "열심히 일하는 중이야! 💻",
+        "WORK_COMPLETE": "다 끝났다!! 수고했어! ✨",
+        "WORK_WAIT": "확인해 줄게 있어! 👀",
+        "WORK_LIMIT": "앗.. 토큰이 다 떨어졌어..! 🪫"
       }
     },
     {
@@ -81,7 +112,11 @@
         "DRAGGED_STRUGGLE": "(つ﹏<。)",
         "FALL_FROM_GRAB": "(⊙_⊙;)",
         "TUMBLE": "(✖╭╮✖)",
-        "SONG_BUSY": ""
+        "SONG_BUSY": "",
+        "WORK_ACTIVE": "φ(．．;)",
+        "WORK_COMPLETE": "ヽ(✿ﾟ▽ﾟ)ノ ✨",
+        "WORK_WAIT": "(・_・?)",
+        "WORK_LIMIT": "(;´༎ຶД༎ຶ`) 🪫"
       }
     },
     {
@@ -109,7 +144,11 @@
         "DRAGGED_STRUGGLE": "우랴아아!!",
         "FALL_FROM_GRAB": "푸루루루!!",
         "TUMBLE": "푸릇..!",
-        "SONG_BUSY": ""
+        "SONG_BUSY": "",
+        "WORK_ACTIVE": "우랴! 타닥타닥!! 💻",
+        "WORK_COMPLETE": "야하~!! 끝!! ✨",
+        "WORK_WAIT": "하아?! 👀",
+        "WORK_LIMIT": "푸릇... 🪫"
       }
     },
     {
@@ -137,7 +176,11 @@
         "DRAGGED_STRUGGLE": "으아아앙!! 놔줘~!! 💦",
         "FALL_FROM_GRAB": "와아아앗~!!",
         "TUMBLE": "철푸덕..! @~@",
-        "SONG_BUSY": "지금은 친구가 노래 부르는 중이야! 🎵"
+        "SONG_BUSY": "지금은 친구가 노래 부르는 중이야! 🎵",
+        "WORK_ACTIVE": "내가 대신 해주는 거다! 💻",
+        "WORK_COMPLETE": "다 했으니 칭찬해라! ✨",
+        "WORK_WAIT": "야! 이거 확인해라! 👀",
+        "WORK_LIMIT": "토큰이 없다는데?! 내놔!! 🪫"
       }
     }
   ],
@@ -389,6 +432,122 @@
           "event": "MOUSE_DOWN",
           "targetState": "CRY_CLICK",
           "description": "Clicked while tumbling."
+        }
+      ]
+    },
+    "WORK_ACTIVE": {
+      "description": "Linked AI tool (e.g. Claude Code) is actively working/thinking/running tools. Character plays working/studying animation in place while riding its current window.",
+      "gravityEnabled": false,
+      "horizontalMovement": false,
+      "ridesMovingWindow": true,
+      "visualExpression": "working_studying",
+      "transitions": [
+        {
+          "event": "AGENT_WORK_COMPLETE",
+          "targetState": "WORK_COMPLETE",
+          "description": "AI tool finished its task; play celebration motion and speech bubble."
+        },
+        {
+          "event": "AGENT_WORK_WAIT",
+          "targetState": "WORK_WAIT",
+          "description": "AI tool is waiting for user approval or input."
+        },
+        {
+          "event": "AGENT_WORK_LIMIT",
+          "targetState": "WORK_LIMIT",
+          "description": "AI tool hit rate limit, token exhaustion, or context limit."
+        },
+        {
+          "event": "AGENT_CLEAR_OR_TIMEOUT",
+          "targetState": "IDLE",
+          "description": "Cleared manually or stale timeout reached; return to normal desktop wandering."
+        },
+        {
+          "event": "PLATFORM_LOST_OR_OUT_OF_BOUNDS",
+          "targetState": "FALL",
+          "description": "If the underlying window disappears, fall safely."
+        },
+        {
+          "event": "MOUSE_DOWN",
+          "targetState": "DRAGGED_STRUGGLE",
+          "description": "User can still pick up and move the working character."
+        }
+      ]
+    },
+    "WORK_COMPLETE": {
+      "description": "AI tool completed its task. Character celebrates with completion speech bubble, then returns to normal IDLE/WALK wandering.",
+      "gravityEnabled": false,
+      "horizontalMovement": false,
+      "ridesMovingWindow": true,
+      "visualExpression": "work_celebrate",
+      "transitions": [
+        {
+          "event": "TIMER_EXPIRED",
+          "targetState": "IDLE",
+          "description": "After workCompleteDurationSeconds, resume normal desktop wandering."
+        },
+        {
+          "event": "AGENT_WORK_ACTIVE",
+          "targetState": "WORK_ACTIVE",
+          "description": "If a new AI task starts immediately, resume working."
+        },
+        {
+          "event": "MOUSE_DOWN",
+          "targetState": "CRY_CLICK",
+          "description": "Clicked during completion celebration."
+        }
+      ]
+    },
+    "WORK_WAIT": {
+      "description": "AI tool is paused waiting for user permission or input (e.g. Claude Code permission_prompt).",
+      "gravityEnabled": false,
+      "horizontalMovement": false,
+      "ridesMovingWindow": true,
+      "visualExpression": "work_waiting_alert",
+      "transitions": [
+        {
+          "event": "AGENT_WORK_ACTIVE",
+          "targetState": "WORK_ACTIVE",
+          "description": "User responded and AI resumed working."
+        },
+        {
+          "event": "AGENT_WORK_COMPLETE",
+          "targetState": "WORK_COMPLETE",
+          "description": "Task completed."
+        },
+        {
+          "event": "AGENT_WORK_LIMIT",
+          "targetState": "WORK_LIMIT",
+          "description": "Hit rate/token limit."
+        },
+        {
+          "event": "MOUSE_DOWN",
+          "targetState": "CRY_CLICK",
+          "description": "Clicking acknowledges the alert."
+        }
+      ]
+    },
+    "WORK_LIMIT": {
+      "description": "AI tool hit a token/rate/quota/context limit (e.g. Claude Code StopFailure rate_limit or PreCompact). Character shows exhaustion/warning asset and alert speech bubble.",
+      "gravityEnabled": false,
+      "horizontalMovement": false,
+      "ridesMovingWindow": true,
+      "visualExpression": "work_token_limit_warning",
+      "transitions": [
+        {
+          "event": "TIMER_EXPIRED",
+          "targetState": "IDLE",
+          "description": "After workLimitDurationSeconds, return to normal IDLE/WALK."
+        },
+        {
+          "event": "AGENT_WORK_ACTIVE",
+          "targetState": "WORK_ACTIVE",
+          "description": "If work resumes, switch back to WORK_ACTIVE."
+        },
+        {
+          "event": "MOUSE_DOWN",
+          "targetState": "CRY_CLICK",
+          "description": "Clicking dismisses the warning."
         }
       ]
     }

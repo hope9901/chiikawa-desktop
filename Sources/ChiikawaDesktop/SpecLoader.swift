@@ -112,9 +112,21 @@ public struct CharacterFSMSpec: Codable {
     public let assetsRootDirectory: String
     public let stateAssetFolders: [String: String]
     public let stateAnimationFPS: [String: Double]
+    public let agentIntegration: AgentIntegrationSpec?
     public let defaultCharacters: [CharacterProfileSpec]
     public let interactionTimings: InteractionTimingsSpec
     public let states: [String: StateDefinitionSpec]
+
+    public struct AgentIntegrationSpec: Codable {
+        public let enabled: Bool
+        public let host: String
+        public let port: Int
+        public let autoSummonMappedCharacter: Bool
+        public let workCompleteDurationSeconds: Double
+        public let workLimitDurationSeconds: Double
+        public let workStaleTimeoutSeconds: Double
+        public let toolCharacterMapping: [String: String]
+    }
 
     public struct CharacterProfileSpec: Codable {
         public let id: String

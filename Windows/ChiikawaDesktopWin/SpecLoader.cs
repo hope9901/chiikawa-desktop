@@ -138,8 +138,21 @@ public sealed class CharacterFSMSpec
     [JsonPropertyName("assetsRootDirectory")] public string AssetsRootDirectory { get; set; } = "assets";
     [JsonPropertyName("stateAssetFolders")] public Dictionary<string, string> StateAssetFolders { get; set; } = new();
     [JsonPropertyName("stateAnimationFPS")] public Dictionary<string, double> StateAnimationFPS { get; set; } = new();
+    [JsonPropertyName("agentIntegration")] public AgentIntegrationSpec? AgentIntegration { get; set; }
     [JsonPropertyName("defaultCharacters")] public List<CharacterProfileSpec> DefaultCharacters { get; set; } = new();
     [JsonPropertyName("interactionTimings")] public InteractionTimingsSpec InteractionTimings { get; set; } = new();
+
+    public sealed class AgentIntegrationSpec
+    {
+        [JsonPropertyName("enabled")] public bool Enabled { get; set; } = true;
+        [JsonPropertyName("host")] public string Host { get; set; } = "127.0.0.1";
+        [JsonPropertyName("port")] public int Port { get; set; } = 47621;
+        [JsonPropertyName("autoSummonMappedCharacter")] public bool AutoSummonMappedCharacter { get; set; } = true;
+        [JsonPropertyName("workCompleteDurationSeconds")] public double WorkCompleteDurationSeconds { get; set; } = 4.5;
+        [JsonPropertyName("workLimitDurationSeconds")] public double WorkLimitDurationSeconds { get; set; } = 10.0;
+        [JsonPropertyName("workStaleTimeoutSeconds")] public double WorkStaleTimeoutSeconds { get; set; } = 180.0;
+        [JsonPropertyName("toolCharacterMapping")] public Dictionary<string, string> ToolCharacterMapping { get; set; } = new();
+    }
 
     public sealed class CharacterProfileSpec
     {
