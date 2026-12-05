@@ -68,9 +68,11 @@ public sealed class CharacterEntity
 
     // Mouse interaction
     public bool IsMousePressed { get; private set; }
+    private double _mousePressElapsed;
     private Point _mousePressOrigin;
     private Point _lastMousePosition;
     private double _lastMouseVelocityX;
+    public bool SongFeatureEnabled { get; set; } = true;
 
     // True while CRY_CLICK is showing the singing animation for a playing song.
     private bool _isSingingSong;
@@ -147,6 +149,15 @@ public sealed class CharacterEntity
         {
             _speechTimer -= dt;
             if (_speechTimer <= 0) ActiveSpeechText = null;
+        }
+
+        if (IsMousePressed && State != CharacterStateID.DRAGGED_STRUGGLE && State != CharacterStateID.CRY_CLICK)
+        {
+            _mousePressElapsed += dt;
+            if (_mousePressElapsed >= _fsmSpec.InteractionTimings.HoldThresholdSeconds)
+            {
+                Transition(CharacterStateID.DRAGGED_STRUGGLE);
+            }
         }
 
         if (_climbActionCooldown > 0) _climbActionCooldown -= dt;
@@ -648,9 +659,21 @@ public sealed class CharacterEntity
         Transition(CharacterStateID.CLIMB_WALL);
     }
 
+    public void StopSongAndMotion()
+    {
+        AudioAssetPlayer.Shared.StopSong(Profile.Id);
+        if (State == CharacterStateID.CRY_CLICK && Profile.PlaysSongOnClick)
+        {
+            ActiveSpeechText = null;
+            _speechTimer = 0;
+            Transition(CharacterStateID.IDLE);
+        }
+    }
+
     public void HandleMouseDown(Point point)
     {
         IsMousePressed = true;
+        _mousePressElapsed = 0.0;
         _mousePressOrigin = point;
         _lastMousePosition = point;
         _lastMouseVelocityX = 0.0;
@@ -659,6 +682,11 @@ public sealed class CharacterEntity
             or CharacterStateID.CLIMB_WALL or CharacterStateID.CLIMB_REST)
         {
             Transition(CharacterStateID.DRAGGED_STRUGGLE);
+        }
+        else if (Profile.PlaysSongOnClick && !SongFeatureEnabled)
+        {
+            // Song feature disabled: suppress both audio playback and singing motion on click.
+            return;
         }
         else
         {
@@ -681,7 +709,7 @@ public sealed class CharacterEntity
         _lastMousePosition = point;
 
         double dist = double.Hypot(point.X - _mousePressOrigin.X, point.Y - _mousePressOrigin.Y);
-        if (State == CharacterStateID.CRY_CLICK && dist > 5.0)
+        if (State != CharacterStateID.DRAGGED_STRUGGLE && dist > 5.0)
         {
             Transition(CharacterStateID.DRAGGED_STRUGGLE);
         }
@@ -691,6 +719,7 @@ public sealed class CharacterEntity
     {
         if (!IsMousePressed) return;
         IsMousePressed = false;
+        _mousePressElapsed = 0.0;
 
         if (State == CharacterStateID.DRAGGED_STRUGGLE)
         {
@@ -709,6 +738,7 @@ public sealed class CharacterEntity
     {
         if (!IsMousePressed) return;
         IsMousePressed = false;
+        _mousePressElapsed = 0.0;
         _lastMousePosition = point;
 
         if (State == CharacterStateID.DRAGGED_STRUGGLE)
@@ -716,6 +746,13 @@ public sealed class CharacterEntity
             Vx = _lastMouseVelocityX;
             Vy = -60.0;
             Transition(CharacterStateID.FALL_FROM_GRAB);
+        }
+        else if (Profile.PlaysSongOnClick && !SongFeatureEnabled)
+        {
+            if (State is CharacterStateID.WORK_COMPLETE or CharacterStateID.WORK_WAIT or CharacterStateID.WORK_LIMIT)
+            {
+                Transition(CharacterStateID.IDLE);
+            }
         }
         else if (State == CharacterStateID.CRY_CLICK && Profile.PlaysSongOnClick)
         {

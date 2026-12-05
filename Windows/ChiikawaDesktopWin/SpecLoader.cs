@@ -148,6 +148,9 @@ public sealed class CharacterFSMSpec
         [JsonPropertyName("host")] public string Host { get; set; } = "127.0.0.1";
         [JsonPropertyName("port")] public int Port { get; set; } = 47621;
         [JsonPropertyName("autoSummonMappedCharacter")] public bool AutoSummonMappedCharacter { get; set; } = true;
+        [JsonPropertyName("songEnabledByDefault")] public bool SongEnabledByDefault { get; set; } = true;
+        [JsonPropertyName("songEnabledWhenAgentConnected")] public bool SongEnabledWhenAgentConnected { get; set; } = false;
+        [JsonPropertyName("disableSongMotionWhenSongDisabled")] public bool DisableSongMotionWhenSongDisabled { get; set; } = true;
         [JsonPropertyName("workCompleteDurationSeconds")] public double WorkCompleteDurationSeconds { get; set; } = 4.5;
         [JsonPropertyName("workLimitDurationSeconds")] public double WorkLimitDurationSeconds { get; set; } = 10.0;
         [JsonPropertyName("workStaleTimeoutSeconds")] public double WorkStaleTimeoutSeconds { get; set; } = 180.0;

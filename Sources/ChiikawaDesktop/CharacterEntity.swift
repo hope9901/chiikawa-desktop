@@ -63,9 +63,11 @@ public final class CharacterEntity {
 
     // Mouse interaction tracking
     public private(set) var isMousePressed: Bool = false
+    private var mousePressElapsed: Double = 0.0
     private var mousePressOrigin: CGPoint = .zero
     private var lastMousePosition: CGPoint = .zero
     private var lastMouseVelocityX: Double = 0.0
+    public var songFeatureEnabled: Bool = true
 
     // Speech bubble effects
     public private(set) var activeSpeechText: String?
@@ -173,6 +175,13 @@ public final class CharacterEntity {
             speechTimer -= dt
             if speechTimer <= 0 {
                 activeSpeechText = nil
+            }
+        }
+
+        if isMousePressed && state != .draggedStruggle && state != .cryClick {
+            mousePressElapsed += dt
+            if mousePressElapsed >= fsmSpec.interactionTimings.holdThresholdSeconds {
+                transition(to: .draggedStruggle)
             }
         }
 
@@ -708,10 +717,20 @@ public final class CharacterEntity {
         transition(to: .climbWall)
     }
 
+    public func stopSongAndMotion() {
+        AudioAssetPlayer.shared.stopSong(for: profile.id)
+        if state == .cryClick && profile.playsSongOnClick {
+            activeSpeechText = nil
+            speechTimer = 0
+            transition(to: .idle)
+        }
+    }
+
     // MARK: - Mouse Interactions
 
     public func handleMouseDown(at point: CGPoint) {
         isMousePressed = true
+        mousePressElapsed = 0.0
         mousePressOrigin = point
         lastMousePosition = point
         lastMouseVelocityX = 0.0
@@ -720,6 +739,11 @@ public final class CharacterEntity {
         case .fall, .fallFromGrab, .jumpStep, .climbWall, .climbRest:
             transition(to: .draggedStruggle)
         default:
+            if profile.playsSongOnClick && !songFeatureEnabled {
+                // Song feature is disabled: suppress both audio playback and singing motion on click.
+                // Dragging / holding still transitions to draggedStruggle.
+                return
+            }
             transition(to: .cryClick)
         }
     }
@@ -736,7 +760,7 @@ public final class CharacterEntity {
         lastMousePosition = point
 
         let distFromOrigin = hypot(point.x - mousePressOrigin.x, point.y - mousePressOrigin.y)
-        if state == .cryClick && distFromOrigin > 5.0 {
+        if state != .draggedStruggle && distFromOrigin > 5.0 {
             transition(to: .draggedStruggle)
         }
     }
@@ -744,12 +768,18 @@ public final class CharacterEntity {
     public func handleMouseUp(at point: CGPoint) {
         guard isMousePressed else { return }
         isMousePressed = false
+        mousePressElapsed = 0.0
         lastMousePosition = point
 
         if state == .draggedStruggle {
             vx = lastMouseVelocityX
             vy = -60.0
             transition(to: .fallFromGrab)
+        } else if profile.playsSongOnClick && !songFeatureEnabled {
+            // Single click while song feature is off: dismiss completion/wait/limit notice if active, no song/motion.
+            if state == .workComplete || state == .workWait || state == .workLimit {
+                transition(to: .idle)
+            }
         } else if state == .cryClick && profile.playsSongOnClick {
             // Single click confirmed! Toggle full song playback (if no other character is already singing)
             if let songDuration = AudioAssetPlayer.shared.toggleOrPlayClickSong(

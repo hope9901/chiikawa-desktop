@@ -35,6 +35,19 @@ public sealed class OverlayWindow : Window
     public List<CharacterEntity> Characters { get; } = new();
     public bool WanderingEnabled { get; private set; } = true;
     public double CurrentScale { get; private set; } = 1.0;
+    public bool IsAgentConnected { get; private set; }
+    private bool? _songFeatureUserOverride;
+
+    public bool IsSongFeatureEnabled
+    {
+        get
+        {
+            if (_songFeatureUserOverride.HasValue) return _songFeatureUserOverride.Value;
+            var cfg = _specBundle.CharacterFSM.AgentIntegration;
+            if (IsAgentConnected) return cfg?.SongEnabledWhenAgentConnected ?? false;
+            return cfg?.SongEnabledByDefault ?? true;
+        }
+    }
 
     public OverlayWindow(SpecBundle specBundle)
     {
@@ -129,7 +142,11 @@ public sealed class OverlayWindow : Window
         double startX = margin + rng.NextDouble() * Math.Max(20.0, Width - margin * 2.0);
         double startY = Height - 140.0;
 
-        Characters.Add(new CharacterEntity(profile, _specBundle.CharacterFSM, _physicsWorld, startX, startY, CurrentScale));
+        var entity = new CharacterEntity(profile, _specBundle.CharacterFSM, _physicsWorld, startX, startY, CurrentScale)
+        {
+            SongFeatureEnabled = IsSongFeatureEnabled
+        };
+        Characters.Add(entity);
         _canvas.InvalidateVisual();
         return true;
     }
@@ -145,6 +162,34 @@ public sealed class OverlayWindow : Window
     {
         if (IsCharacterActive(id)) RemoveCharacter(id);
         else SpawnCharacter(id);
+    }
+
+    public void ToggleSongFeatureByUser()
+    {
+        _songFeatureUserOverride = !IsSongFeatureEnabled;
+        ApplySongFeatureStateToCharacters();
+    }
+
+    private void MarkAgentConnected()
+    {
+        bool wasConnected = IsAgentConnected;
+        IsAgentConnected = true;
+        if (!wasConnected)
+        {
+            ApplySongFeatureStateToCharacters();
+        }
+    }
+
+    private void ApplySongFeatureStateToCharacters()
+    {
+        bool enabled = IsSongFeatureEnabled;
+        foreach (var ch in Characters)
+        {
+            ch.SongFeatureEnabled = enabled;
+            if (!enabled) ch.StopSongAndMotion();
+            _lastVisualFingerprints.Remove(ch.InstanceID);
+        }
+        _canvas.InvalidateVisual();
     }
 
     private void StartAgentBridge()
@@ -183,7 +228,17 @@ public sealed class OverlayWindow : Window
 
     private Dictionary<string, object?> HandleAgentEvent(string? tool, string state, string? message, string? explicitCharacter)
     {
+        MarkAgentConnected();
         string normalized = state.Trim().ToLowerInvariant();
+        if (normalized is "connect" or "connected" or "ping")
+        {
+            return new Dictionary<string, object?>
+            {
+                ["ok"] = true,
+                ["agentConnected"] = IsAgentConnected,
+                ["songFeatureEnabled"] = IsSongFeatureEnabled
+            };
+        }
         AgentEventKind? kind = normalized switch
         {
             "working" or "work" or "busy" or "running" or "thinking" or "work_active" => AgentEventKind.Working,
@@ -249,6 +304,8 @@ public sealed class OverlayWindow : Window
         return new Dictionary<string, object?>
         {
             ["ok"] = true,
+            ["agentConnected"] = IsAgentConnected,
+            ["songFeatureEnabled"] = IsSongFeatureEnabled,
             ["activeCharacters"] = active,
             ["toolCharacterMapping"] = _specBundle.CharacterFSM.AgentIntegration?.ToolCharacterMapping ?? new Dictionary<string, string>()
         };
@@ -462,6 +519,15 @@ public sealed class OverlayWindow : Window
         };
         wanderItem.Click += (_, _) => WanderingEnabled = !WanderingEnabled;
         menu.Items.Add(wanderItem);
+
+        string songSuffix = IsAgentConnected ? " (AI 연결됨)" : "";
+        var songItem = new MenuItem
+        {
+            Header = (IsSongFeatureEnabled ? "노래 기능: 켜짐" : "노래 기능: 꺼짐") + songSuffix,
+            IsChecked = IsSongFeatureEnabled
+        };
+        songItem.Click += (_, _) => ToggleSongFeatureByUser();
+        menu.Items.Add(songItem);
 
         // Scale slider with 1/4, 2/4, 3/4 magnetic detents and 5 tier labels
         var range = _specBundle.PhysicsAndWorld.CharacterDimensions.ScaleRange;

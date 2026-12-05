@@ -64,6 +64,7 @@
         { "id": "toggle_character_usagi", "label": "우사기 (Usagi) 소환 / 휴식" },
         { "id": "toggle_character_momonga", "label": "모몽가 (Momonga) 소환 / 휴식" },
         { "id": "toggle_wandering", "label": "자율 돌아다니기 토글 (Toggle Wandering)" },
+        { "id": "toggle_song_feature", "label": "노래 기능 토글 (AI 연결 시 기본 꺼짐 / 미연결 시 기본 켜짐)" },
         { "id": "scale_slider", "label": "캐릭터 크기 슬라이더 (아주 작게 / 작게 / 보통 / 크게 / 아주 크게)" },
         { "id": "default_startup_characters", "label": "시작 시 기본 소환 캐릭터 설정 (복수 선택 가능)" },
         { "id": "default_startup_scale", "label": "시작 시 기본 크기 설정 (아주 작게 ~ 아주 크게)" },

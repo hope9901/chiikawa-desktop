@@ -209,6 +209,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
         wanderItem.target = self
         menu.addItem(wanderItem)
 
+        let songSuffix = overlayView.isAgentConnected ? " (AI 연결됨)" : ""
+        let songItem = NSMenuItem(
+            title: (overlayView.isSongFeatureEnabled ? "노래 기능: 켜짐" : "노래 기능: 꺼짐") + songSuffix,
+            action: #selector(menuToggleSongFeature),
+            keyEquivalent: ""
+        )
+        songItem.state = overlayView.isSongFeatureEnabled ? .on : .off
+        songItem.target = self
+        menu.addItem(songItem)
+
         menu.addItem(.separator())
         menu.addItem(overlayView.makeScaleSliderMenuItem())
         menu.addItem(.separator())
@@ -324,6 +334,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
         overlayViewRequestToggleWandering()
     }
 
+    @objc private func menuToggleSongFeature() {
+        overlayViewRequestToggleSongFeature()
+    }
+
     @objc private func menuSelectScale(_ sender: NSMenuItem) {
         if let scale = sender.representedObject as? Double {
             overlayViewRequestSetScale(scale)
@@ -358,6 +372,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
 
     public func overlayViewRequestToggleWandering() {
         overlayView.wanderingEnabled.toggle()
+        rebuildStatusBarMenu()
+    }
+
+    public func overlayViewRequestToggleSongFeature() {
+        overlayView.toggleSongFeatureByUser()
         rebuildStatusBarMenu()
     }
 

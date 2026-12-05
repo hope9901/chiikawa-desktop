@@ -6,6 +6,7 @@ public protocol OverlayViewDelegate: AnyObject {
     func overlayViewRequestToggleDefaultStartupCharacter(characterID: String)
     func overlayViewRequestSetDefaultStartupScale(_ scale: Double)
     func overlayViewRequestToggleWandering()
+    func overlayViewRequestToggleSongFeature()
     func overlayViewRequestToggleLaunchAtLogin()
     func overlayViewRequestSetScale(_ scale: Double)
     func overlayViewDidChangeActiveCharacters()
@@ -23,6 +24,19 @@ public final class OverlayView: NSView {
     public private(set) var characters: [CharacterEntity] = []
     public var wanderingEnabled: Bool = true
     public var currentScale: Double = 1.0
+    public private(set) var isAgentConnected: Bool = false
+    private var songFeatureUserOverride: Bool? = nil
+
+    public var isSongFeatureEnabled: Bool {
+        if let override = songFeatureUserOverride {
+            return override
+        }
+        let cfg = specBundle.characterFSM.agentIntegration
+        if isAgentConnected {
+            return cfg?.songEnabledWhenAgentConnected ?? false
+        }
+        return cfg?.songEnabledByDefault ?? true
+    }
 
     private var grabbedCharacter: CharacterEntity?
     private weak var rightClickedCharacter: CharacterEntity?
@@ -113,6 +127,7 @@ public final class OverlayView: NSView {
             startY: spawnY,
             scaleFactor: currentScale
         )
+        entity.songFeatureEnabled = isSongFeatureEnabled
         characters.append(entity)
         invalidateVirtualRect(entity.dirtyRect)
         return true
@@ -146,6 +161,35 @@ public final class OverlayView: NSView {
         }
     }
 
+    // MARK: - Song Feature & AI Agent Integration
+
+    public func toggleSongFeatureByUser() {
+        songFeatureUserOverride = !isSongFeatureEnabled
+        applySongFeatureStateToCharacters()
+    }
+
+    public func markAgentConnected() {
+        let wasConnected = isAgentConnected
+        isAgentConnected = true
+        if !wasConnected {
+            applySongFeatureStateToCharacters()
+            delegate?.overlayViewDidChangeActiveCharacters()
+        }
+    }
+
+    private func applySongFeatureStateToCharacters() {
+        let enabled = isSongFeatureEnabled
+        for char in characters {
+            let oldRect = char.dirtyRect
+            char.songFeatureEnabled = enabled
+            if !enabled {
+                char.stopSongAndMotion()
+            }
+            lastVisualFingerprints.removeValue(forKey: char.instanceID)
+            invalidateVirtualRect(oldRect.union(char.dirtyRect))
+        }
+    }
+
     // MARK: - AI Agent Integration Event Handling
 
     public func resolveCharacterID(forTool tool: String?, explicitCharacter: String?) -> String {
@@ -167,7 +211,15 @@ public final class OverlayView: NSView {
     }
 
     public func handleAgentEvent(tool: String?, state: String, message: String?, explicitCharacter: String?) -> [String: Any] {
+        markAgentConnected()
         let normalizedState = state.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if normalizedState == "connect" || normalizedState == "connected" || normalizedState == "ping" {
+            return [
+                "ok": true,
+                "agentConnected": isAgentConnected,
+                "songFeatureEnabled": isSongFeatureEnabled
+            ]
+        }
         let kind: AgentEventKind
         switch normalizedState {
         case "working", "work", "busy", "running", "thinking", "work_active":
@@ -231,6 +283,8 @@ public final class OverlayView: NSView {
         }
         return [
             "ok": true,
+            "agentConnected": isAgentConnected,
+            "songFeatureEnabled": isSongFeatureEnabled,
             "activeCharacters": activeList,
             "toolCharacterMapping": specBundle.characterFSM.agentIntegration?.toolCharacterMapping ?? [:]
         ]
@@ -393,6 +447,16 @@ public final class OverlayView: NSView {
         wanderItem.target = self
         menu.addItem(wanderItem)
 
+        let songStatusSuffix = isAgentConnected ? " (AI 연결됨)" : ""
+        let songItem = NSMenuItem(
+            title: (isSongFeatureEnabled ? "노래 기능: 켜짐" : "노래 기능: 꺼짐") + songStatusSuffix,
+            action: #selector(contextToggleSongFeature),
+            keyEquivalent: ""
+        )
+        songItem.state = isSongFeatureEnabled ? .on : .off
+        songItem.target = self
+        menu.addItem(songItem)
+
         menu.addItem(makeScaleSliderMenuItem())
 
         menu.addItem(.separator())
@@ -447,6 +511,10 @@ public final class OverlayView: NSView {
 
     @objc private func contextToggleWandering() {
         delegate?.overlayViewRequestToggleWandering()
+    }
+
+    @objc private func contextToggleSongFeature() {
+        delegate?.overlayViewRequestToggleSongFeature()
     }
 
     public func makeScaleSliderMenuItem() -> NSMenuItem {

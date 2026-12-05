@@ -134,6 +134,8 @@ def main() -> None:
             continue
 
         if method == "initialize":
+            # Notify ChiikawaDesktop that an MCP AI client connected (auto-mutes songs by default)
+            http_json("POST", "/agent/event", {"tool": DEFAULT_TOOL, "state": "connect"})
             send_response({
                 "jsonrpc": "2.0",
                 "id": req_id,
