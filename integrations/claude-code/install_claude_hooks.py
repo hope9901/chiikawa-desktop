@@ -4,6 +4,8 @@ Safely installs (or uninstalls) ChiikawaDesktop hooks into ~/.claude/settings.js
 Preserves all existing user settings and hooks.
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import os

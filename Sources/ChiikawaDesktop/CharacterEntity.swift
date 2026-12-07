@@ -76,6 +76,9 @@ public final class CharacterEntity {
     // Animation phase counter
     public private(set) var animPhase: Double = 0.0
 
+    // Deferred AI state to apply once airborne/climbing/landing transitions finish
+    private var pendingAgentEvent: (kind: AgentEventKind, message: String?)?
+
     public init(
         profile: CharacterFSMSpec.CharacterProfileSpec,
         fsmSpec: CharacterFSMSpec,
@@ -605,7 +608,12 @@ public final class CharacterEntity {
             }
 
             if stateElapsed >= targetStateDuration {
-                transition(to: .idle)
+                if let pending = pendingAgentEvent {
+                    pendingAgentEvent = nil
+                    applyAgentEvent(pending.kind, message: pending.message)
+                } else {
+                    transition(to: .idle)
+                }
             }
 
         case .workActive, .workComplete, .workWait, .workLimit:
@@ -623,6 +631,9 @@ public final class CharacterEntity {
                 y = resolved.y
                 currentPlatform = resolved.segment
             } else {
+                if let activeKind = currentAgentEventKind {
+                    pendingAgentEvent = (activeKind, activeSpeechText)
+                }
                 x = min(max(x, minScreenX), maxScreenX)
                 y = max(floorY, min(y, maxScreenY))
                 currentPlatform = nil
@@ -636,9 +647,38 @@ public final class CharacterEntity {
         }
     }
 
+    private var currentAgentEventKind: AgentEventKind? {
+        switch state {
+        case .workActive: return .working
+        case .workComplete: return .complete
+        case .workWait: return .wait
+        case .workLimit: return .limit
+        default: return nil
+        }
+    }
+
     public func applyAgentEvent(_ kind: AgentEventKind, message: String? = nil) {
         let trimmed = message?.trimmingCharacters(in: .whitespacesAndNewlines)
         let customMessage = (trimmed?.isEmpty == false) ? trimmed : nil
+
+        if kind == .clear {
+            pendingAgentEvent = nil
+            if currentAgentEventKind != nil {
+                transition(to: .idle)
+                if let customMessage { showSpeech(customMessage, duration: 2.5) }
+            }
+            return
+        }
+
+        // Preserve AI event across mid-air / climbing / grabbed transitions so it resumes upon landing
+        switch state {
+        case .fall, .fallFromGrab, .jumpStep, .climbWall, .climbRest, .draggedStruggle:
+            pendingAgentEvent = (kind, customMessage)
+            return
+        default:
+            pendingAgentEvent = nil
+        }
+
         let agentSpec = fsmSpec.agentIntegration
         let completeDur = agentSpec?.workCompleteDurationSeconds ?? 4.5
         let limitDur = agentSpec?.workLimitDurationSeconds ?? 10.0
@@ -678,13 +718,7 @@ public final class CharacterEntity {
             if !text.isEmpty { showSpeech(text, duration: limitDur) }
 
         case .clear:
-            switch state {
-            case .workActive, .workComplete, .workWait, .workLimit:
-                transition(to: .idle)
-                if let customMessage { showSpeech(customMessage, duration: 2.5) }
-            default:
-                break
-            }
+            break
         }
     }
 

@@ -476,7 +476,7 @@
         {
           "event": "PLATFORM_LOST_OR_OUT_OF_BOUNDS",
           "targetState": "FALL",
-          "description": "If the underlying window disappears, fall safely."
+          "description": "If the underlying window disappears, fall safely while preserving the active AI state so it resumes automatically after landing."
         },
         {
           "event": "MOUSE_DOWN",

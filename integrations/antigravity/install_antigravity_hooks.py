@@ -4,6 +4,8 @@ Safely installs (or uninstalls) ChiikawaDesktop hooks into ~/.gemini/config/hook
 for Antigravity. Preserves all other hooks in the file.
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import sys

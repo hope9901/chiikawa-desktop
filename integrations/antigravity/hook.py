@@ -5,6 +5,8 @@ Reads Antigravity hook JSON (camelCase) from stdin, forwards lightweight state e
 to http://127.0.0.1:47621/agent/event, and always outputs "{}" on stdout with exit 0.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import sys

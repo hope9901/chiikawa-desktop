@@ -6,6 +6,8 @@ Works with Claude Code, Claude Desktop, Gemini CLI, Cursor, Codex, and any MCP c
 Forwards pet state updates to ChiikawaDesktop's localhost bridge (http://127.0.0.1:47621).
 """
 
+from __future__ import annotations
+
 import json
 import os
 import sys

@@ -5,6 +5,8 @@ Reads Claude Code hook JSON from stdin and posts a lightweight event to
 http://127.0.0.1:47621/agent/event. Always exits 0 so Claude Code is never blocked.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import sys

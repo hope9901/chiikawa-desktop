@@ -82,6 +82,9 @@ public sealed class CharacterEntity
     private double _speechTimer;
     public double AnimPhase { get; private set; }
 
+    // Deferred AI state preserved across airborne/climbing/landing transitions
+    private (AgentEventKind Kind, string? Message)? _pendingAgentEvent;
+
     public CharacterEntity(
         CharacterFSMSpec.CharacterProfileSpec profile,
         CharacterFSMSpec fsmSpec,
@@ -538,7 +541,15 @@ public sealed class CharacterEntity
 
                 if (StateElapsed >= TargetStateDuration)
                 {
-                    Transition(CharacterStateID.IDLE);
+                    if (_pendingAgentEvent is { } pending)
+                    {
+                        _pendingAgentEvent = null;
+                        ApplyAgentEvent(pending.Kind, pending.Message);
+                    }
+                    else
+                    {
+                        Transition(CharacterStateID.IDLE);
+                    }
                 }
                 break;
 
@@ -556,6 +567,10 @@ public sealed class CharacterEntity
                 }
                 else
                 {
+                    if (CurrentAgentEventKind is { } activeKind)
+                    {
+                        _pendingAgentEvent = (activeKind, ActiveSpeechText);
+                    }
                     X = Math.Clamp(X, minScreenX, maxScreenX);
                     Y = Math.Max(floorY, Math.Min(Y, maxScreenY));
                     CurrentPlatform = null;
@@ -571,9 +586,39 @@ public sealed class CharacterEntity
         }
     }
 
+    private AgentEventKind? CurrentAgentEventKind => State switch
+    {
+        CharacterStateID.WORK_ACTIVE => AgentEventKind.Working,
+        CharacterStateID.WORK_COMPLETE => AgentEventKind.Complete,
+        CharacterStateID.WORK_WAIT => AgentEventKind.Wait,
+        CharacterStateID.WORK_LIMIT => AgentEventKind.Limit,
+        _ => null
+    };
+
     public void ApplyAgentEvent(AgentEventKind kind, string? message = null)
     {
         string? customMessage = string.IsNullOrWhiteSpace(message) ? null : message.Trim();
+
+        if (kind == AgentEventKind.Clear)
+        {
+            _pendingAgentEvent = null;
+            if (CurrentAgentEventKind != null)
+            {
+                Transition(CharacterStateID.IDLE);
+                if (customMessage != null) ShowSpeech(customMessage, 2.5);
+            }
+            return;
+        }
+
+        if (State is CharacterStateID.FALL or CharacterStateID.FALL_FROM_GRAB
+            or CharacterStateID.JUMP_STEP or CharacterStateID.CLIMB_WALL
+            or CharacterStateID.CLIMB_REST or CharacterStateID.DRAGGED_STRUGGLE)
+        {
+            _pendingAgentEvent = (kind, customMessage);
+            return;
+        }
+        _pendingAgentEvent = null;
+
         var agentSpec = _fsmSpec.AgentIntegration;
         double completeDur = agentSpec?.WorkCompleteDurationSeconds ?? 4.5;
         double limitDur = agentSpec?.WorkLimitDurationSeconds ?? 10.0;
@@ -618,15 +663,6 @@ public sealed class CharacterEntity
                 TargetStateDuration = limitDur;
                 string limitText = customMessage ?? SpeechFor("WORK_LIMIT", "앗.. 토큰이 다 떨어졌어..! 🪫");
                 if (!string.IsNullOrEmpty(limitText)) ShowSpeech(limitText, limitDur);
-                break;
-
-            case AgentEventKind.Clear:
-                if (State is CharacterStateID.WORK_ACTIVE or CharacterStateID.WORK_COMPLETE
-                    or CharacterStateID.WORK_WAIT or CharacterStateID.WORK_LIMIT)
-                {
-                    Transition(CharacterStateID.IDLE);
-                    if (customMessage != null) ShowSpeech(customMessage, 2.5);
-                }
                 break;
         }
     }
