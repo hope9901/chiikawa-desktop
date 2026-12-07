@@ -54,6 +54,22 @@ def main() -> None:
         "PreInvocation": [
             {"type": "command", "command": f'"{python_bin}" "{hook_script}" PreInvocation', "timeout": 5}
         ],
+        "PreToolUse": [
+            {
+                "matcher": "ask_question",
+                "hooks": [
+                    {"type": "command", "command": f'"{python_bin}" "{hook_script}" PreToolUse', "timeout": 5}
+                ],
+            }
+        ],
+        "PostToolUse": [
+            {
+                "matcher": "ask_question",
+                "hooks": [
+                    {"type": "command", "command": f'"{python_bin}" "{hook_script}" PostToolUse', "timeout": 5}
+                ],
+            }
+        ],
         "Stop": [
             {"type": "command", "command": f'"{python_bin}" "{hook_script}" Stop', "timeout": 5}
         ],

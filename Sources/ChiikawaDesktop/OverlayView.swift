@@ -683,6 +683,16 @@ public final class OverlayView: NSView {
         agyItem.target = self
         submenu.addItem(agyItem)
 
+        let codexOn = AgentIntegrationInstaller.shared.isCodexHooksInstalled()
+        let codexItem = NSMenuItem(
+            title: codexOn ? "ChatGPT (Codex) 연결됨" : "ChatGPT (Codex) 자동 연결하기",
+            action: #selector(contextToggleCodexHooks),
+            keyEquivalent: ""
+        )
+        codexItem.state = codexOn ? .on : .off
+        codexItem.target = self
+        submenu.addItem(codexItem)
+
         submenu.addItem(.separator())
 
         let gptItem = NSMenuItem(
@@ -705,6 +715,11 @@ public final class OverlayView: NSView {
 
     @objc private func contextToggleAntigravityHooks() {
         AgentIntegrationInstaller.shared.toggleAntigravityHooks()
+        delegate?.overlayViewDidChangeActiveCharacters()
+    }
+
+    @objc private func contextToggleCodexHooks() {
+        AgentIntegrationInstaller.shared.toggleCodexHooks()
         delegate?.overlayViewDidChangeActiveCharacters()
     }
 

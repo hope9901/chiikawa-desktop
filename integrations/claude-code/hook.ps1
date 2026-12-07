@@ -26,6 +26,7 @@ $message = $null
 
 switch ($ev) {
     "UserPromptSubmit" { $state = "working" }
+    "PostToolUse" { $state = "working" }
     "PreToolUse" {
         $state = "working"
         if ($payload -and $payload.tool_name) {

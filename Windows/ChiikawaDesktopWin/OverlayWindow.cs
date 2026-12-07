@@ -641,6 +641,16 @@ public sealed class OverlayWindow : Window
         agyConnectItem.Click += (_, _) => AgentIntegrationInstaller.Shared.ToggleAntigravityHooks();
         connectRoot.Items.Add(agyConnectItem);
 
+        bool codexOn = AgentIntegrationInstaller.Shared.IsCodexHooksInstalled();
+        var codexConnectItem = new MenuItem
+        {
+            Header = codexOn ? "ChatGPT (Codex) 연결됨" : "ChatGPT (Codex) 자동 연결하기",
+            IsChecked = codexOn,
+            IsCheckable = true
+        };
+        codexConnectItem.Click += (_, _) => AgentIntegrationInstaller.Shared.ToggleCodexHooks();
+        connectRoot.Items.Add(codexConnectItem);
+
         connectRoot.Items.Add(new Separator());
         var gptFolderItem = new MenuItem { Header = "ChatGPT 확장프로그램 폴더 열기" };
         gptFolderItem.Click += (_, _) => AgentIntegrationInstaller.Shared.OpenChatGPTExtensionFolder();

@@ -19,6 +19,7 @@ public sealed class UserPreferencesStore
         public Dictionary<string, string> AgentToolCharacterMap { get; set; } = new();
         public bool OptOutClaudeAutoConnect { get; set; }
         public bool OptOutAntigravityAutoConnect { get; set; }
+        public bool OptOutCodexAutoConnect { get; set; }
     }
 
     private readonly string _prefsFilePath;
@@ -159,6 +160,12 @@ public sealed class UserPreferencesStore
     {
         get => _data.OptOutAntigravityAutoConnect;
         set { _data.OptOutAntigravityAutoConnect = value; Save(); }
+    }
+
+    public bool OptOutCodexAutoConnect
+    {
+        get => _data.OptOutCodexAutoConnect;
+        set { _data.OptOutCodexAutoConnect = value; Save(); }
     }
 
     public string? LinkedToolIdForCharacter(

@@ -127,7 +127,7 @@
     {
       "name": "AgentBridgeServer",
       "file": "AgentBridgeServer",
-      "responsibility": "Lightweight localhost-only HTTP server (127.0.0.1:47621) receiving AI tool lifecycle events (working, complete, wait, limit, clear) from Claude Code hooks or the Chiikawa MCP server and routing them to the mapped character."
+      "responsibility": "Lightweight localhost-only HTTP server (127.0.0.1:47621) receiving AI tool lifecycle events (working, complete, wait, limit, clear) from Claude Code hooks, Antigravity hooks, Codex/ChatGPT hooks/extension, or the Chiikawa MCP server and routing them to the mapped character."
     }
   ],
   "dataModels": {

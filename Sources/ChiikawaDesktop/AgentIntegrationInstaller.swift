@@ -8,12 +8,18 @@ public final class AgentIntegrationInstaller {
 
     private let claudeOptOutKey = "ChiikawaDesktop.OptOutClaudeAutoConnect"
     private let antigravityOptOutKey = "ChiikawaDesktop.OptOutAntigravityAutoConnect"
+    private let codexOptOutKey = "ChiikawaDesktop.OptOutCodexAutoConnect"
 
     private let claudeEvents = [
-        "UserPromptSubmit", "PreToolUse", "Stop",
+        "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop",
         "StopFailure", "PreCompact", "PermissionRequest", "Notification"
     ]
+    private let codexEvents = [
+        "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop"
+    ]
+    private let codexMatcherEvents: Set<String> = ["PreToolUse", "PostToolUse", "PermissionRequest"]
     private let claudeHookMarker = "claude-code/hook.py"
+    private let codexHookMarker = "codex/hook.py"
     private let antigravityHookKey = "chiikawa-desktop"
 
     private init() {}
@@ -37,6 +43,11 @@ public final class AgentIntegrationInstaller {
             .appendingPathComponent(".gemini/config/hooks.json")
     }
 
+    private var codexHooksURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".codex/hooks.json")
+    }
+
     public func autoConfigureOnStartup() {
         let fm = FileManager.default
         if !UserDefaults.standard.bool(forKey: claudeOptOutKey) {
@@ -51,23 +62,18 @@ public final class AgentIntegrationInstaller {
                 installAntigravityHooks()
             }
         }
+        if !UserDefaults.standard.bool(forKey: codexOptOutKey) {
+            let codexDir = codexHooksURL.deletingLastPathComponent()
+            if fm.fileExists(atPath: codexDir.path) {
+                installCodexHooks()
+            }
+        }
     }
 
     // MARK: - Claude Code Hooks
 
     public func isClaudeHooksInstalled() -> Bool {
-        guard let root = loadJSONDict(at: claudeSettingsURL),
-              let hooks = root["hooks"] as? [String: Any] else { return false }
-        for (_, value) in hooks {
-            guard let entries = value as? [[String: Any]] else { continue }
-            for entry in entries {
-                guard let sub = entry["hooks"] as? [[String: Any]] else { continue }
-                if sub.contains(where: { ($0["command"] as? String)?.contains(claudeHookMarker) == true }) {
-                    return true
-                }
-            }
-        }
-        return false
+        return hasCommandHook(at: claudeSettingsURL, marker: claudeHookMarker)
     }
 
     public func toggleClaudeHooks() {
@@ -81,46 +87,116 @@ public final class AgentIntegrationInstaller {
     }
 
     public func installClaudeHooks() {
-        let hookScript = integrationsRootURL.appendingPathComponent("claude-code/hook.py").path
+        installCommandHooks(
+            at: claudeSettingsURL,
+            relativeScriptPath: "claude-code/hook.py",
+            marker: claudeHookMarker,
+            events: claudeEvents,
+            matcherEvents: []
+        )
+    }
+
+    public func uninstallClaudeHooks() {
+        uninstallCommandHooks(at: claudeSettingsURL, marker: claudeHookMarker)
+    }
+
+    // MARK: - Codex / ChatGPT Desktop Hooks
+
+    public func isCodexHooksInstalled() -> Bool {
+        return hasCommandHook(at: codexHooksURL, marker: codexHookMarker)
+    }
+
+    public func toggleCodexHooks() {
+        if isCodexHooksInstalled() {
+            UserDefaults.standard.set(true, forKey: codexOptOutKey)
+            uninstallCodexHooks()
+        } else {
+            UserDefaults.standard.set(false, forKey: codexOptOutKey)
+            installCodexHooks()
+        }
+    }
+
+    public func installCodexHooks() {
+        installCommandHooks(
+            at: codexHooksURL,
+            relativeScriptPath: "codex/hook.py",
+            marker: codexHookMarker,
+            events: codexEvents,
+            matcherEvents: codexMatcherEvents
+        )
+    }
+
+    public func uninstallCodexHooks() {
+        uninstallCommandHooks(at: codexHooksURL, marker: codexHookMarker)
+    }
+
+    // MARK: - Shared Command Hook Config Helpers
+
+    private func hasCommandHook(at url: URL, marker: String) -> Bool {
+        guard let root = loadJSONDict(at: url),
+              let hooks = root["hooks"] as? [String: Any] else { return false }
+        for (_, value) in hooks {
+            guard let entries = value as? [[String: Any]] else { continue }
+            for entry in entries {
+                guard let sub = entry["hooks"] as? [[String: Any]] else { continue }
+                if sub.contains(where: { ($0["command"] as? String)?.contains(marker) == true }) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private func installCommandHooks(
+        at configURL: URL,
+        relativeScriptPath: String,
+        marker: String,
+        events: [String],
+        matcherEvents: Set<String>
+    ) {
+        let hookScript = integrationsRootURL.appendingPathComponent(relativeScriptPath).path
         guard FileManager.default.fileExists(atPath: hookScript) else { return }
 
-        var root = loadJSONDict(at: claudeSettingsURL) ?? [:]
+        var root = loadJSONDict(at: configURL) ?? [:]
         var hooks = (root["hooks"] as? [String: Any]) ?? [:]
-        stripClaudeChiikawaHooks(&hooks)
+        stripCommandHooks(from: &hooks, marker: marker)
 
         let py = resolvePython3()
-        for event in claudeEvents {
+        for event in events {
             let cmd = "\"\(py)\" \"\(hookScript)\" \(event)"
-            let newEntry: [String: Any] = [
+            var newEntry: [String: Any] = [
                 "hooks": [["type": "command", "command": cmd]]
             ]
+            if matcherEvents.contains(event) {
+                newEntry["matcher"] = ""
+            }
             var entries = (hooks[event] as? [[String: Any]]) ?? []
             entries.append(newEntry)
             hooks[event] = entries
         }
 
         root["hooks"] = hooks
-        saveJSONDict(root, to: claudeSettingsURL)
+        saveJSONDict(root, to: configURL)
     }
 
-    public func uninstallClaudeHooks() {
-        guard var root = loadJSONDict(at: claudeSettingsURL),
+    private func uninstallCommandHooks(at configURL: URL, marker: String) {
+        guard var root = loadJSONDict(at: configURL),
               var hooks = root["hooks"] as? [String: Any] else { return }
-        stripClaudeChiikawaHooks(&hooks)
+        stripCommandHooks(from: &hooks, marker: marker)
         if hooks.isEmpty {
             root.removeValue(forKey: "hooks")
         } else {
             root["hooks"] = hooks
         }
-        saveJSONDict(root, to: claudeSettingsURL)
+        saveJSONDict(root, to: configURL)
     }
 
-    private func stripClaudeChiikawaHooks(_ hooks: inout [String: Any]) {
+    private func stripCommandHooks(from hooks: inout [String: Any], marker: String) {
         for key in Array(hooks.keys) {
             guard let entries = hooks[key] as? [[String: Any]] else { continue }
             let kept = entries.filter { entry in
                 guard let sub = entry["hooks"] as? [[String: Any]] else { return true }
-                return !sub.contains(where: { ($0["command"] as? String)?.contains(claudeHookMarker) == true })
+                return !sub.contains(where: { ($0["command"] as? String)?.contains(marker) == true })
             }
             if kept.isEmpty {
                 hooks.removeValue(forKey: key)
@@ -157,6 +233,14 @@ public final class AgentIntegrationInstaller {
             "enabled": true,
             "SessionStart": [["type": "command", "command": "\"\(py)\" \"\(hookScript)\" SessionStart", "timeout": 5]],
             "PreInvocation": [["type": "command", "command": "\"\(py)\" \"\(hookScript)\" PreInvocation", "timeout": 5]],
+            "PreToolUse": [[
+                "matcher": "ask_question",
+                "hooks": [["type": "command", "command": "\"\(py)\" \"\(hookScript)\" PreToolUse", "timeout": 5]]
+            ]],
+            "PostToolUse": [[
+                "matcher": "ask_question",
+                "hooks": [["type": "command", "command": "\"\(py)\" \"\(hookScript)\" PostToolUse", "timeout": 5]]
+            ]],
             "Stop": [["type": "command", "command": "\"\(py)\" \"\(hookScript)\" Stop", "timeout": 5]]
         ]
         saveJSONDict(root, to: antigravityHooksURL)

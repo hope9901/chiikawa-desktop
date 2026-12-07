@@ -46,9 +46,21 @@ def map_antigravity_event(event_name: str, payload: dict) -> tuple[str | None, s
     if name == "PreInvocation":
         return ("working", None)
 
+    if name == "PreToolUse":
+        tool_name = str((payload.get("toolCall") or {}).get("name") or "").strip().lower()
+        if tool_name == "ask_question":
+            return ("wait", "질문에 답해 줘! 👀")
+        return (None, None)
+
+    if name == "PostToolUse":
+        return ("working", None)
+
     if name == "Stop":
+        term_reason = str(payload.get("terminationReason") or "").upper()
         raw_lower = json.dumps(payload, ensure_ascii=False).lower()
-        if any(k in raw_lower for k in ("rate_limit", "quota", "exhausted", "429", "token_limit")):
+        if term_reason == "MAX_TOKEN_BUDGET_EXCEEDED" or any(
+            k in raw_lower for k in ("max_token_budget_exceeded", "rate_limit", "quota", "exhausted", "429", "token_limit")
+        ):
             return ("limit", "앗.. 토큰 한도에 도달했어..! 🪫")
         return ("complete", None)
 
@@ -69,7 +81,10 @@ def main() -> None:
         post_event(state, message)
 
     # Antigravity hooks require a JSON object on stdout.
-    sys.stdout.write("{}\n")
+    if event_name == "PreToolUse":
+        sys.stdout.write('{"decision": "allow"}\n')
+    else:
+        sys.stdout.write("{}\n")
     sys.stdout.flush()
 
 

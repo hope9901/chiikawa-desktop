@@ -43,8 +43,8 @@ def post_event(state: str, message: str | None = None) -> None:
 def map_claude_event(event_name: str, payload: dict) -> tuple[str | None, str | None]:
     name = (event_name or "").strip()
 
-    if name in ("UserPromptSubmit", "PreToolUse"):
-        tool_used = payload.get("tool_name")
+    if name in ("UserPromptSubmit", "PreToolUse", "PostToolUse"):
+        tool_used = payload.get("tool_name") if name == "PreToolUse" else None
         if tool_used:
             return ("working", f"열심히 일하는 중! ({tool_used}) 💻")
         return ("working", None)

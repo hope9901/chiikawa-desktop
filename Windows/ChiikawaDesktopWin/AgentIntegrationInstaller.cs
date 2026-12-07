@@ -16,12 +16,22 @@ public sealed class AgentIntegrationInstaller
 
     private static readonly string[] ClaudeEvents =
     {
-        "UserPromptSubmit", "PreToolUse", "Stop",
+        "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop",
         "StopFailure", "PreCompact", "PermissionRequest", "Notification"
     };
 
-    private const string ClaudeHookMarker = "claude-code\\hook.";
-    private const string ClaudeHookMarkerSlash = "claude-code/hook.";
+    private static readonly string[] CodexEvents =
+    {
+        "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop"
+    };
+
+    private static readonly HashSet<string> CodexMatcherEvents = new(StringComparer.Ordinal)
+    {
+        "PreToolUse", "PostToolUse", "PermissionRequest"
+    };
+
+    private const string ClaudeHookMarker = "claude-code/hook.";
+    private const string CodexHookMarker = "codex/hook.";
     private const string AntigravityHookKey = "chiikawa-desktop";
 
     private AgentIntegrationInstaller() { }
@@ -47,6 +57,7 @@ public sealed class AgentIntegrationInstaller
     private static string UserHome => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private static string ClaudeSettingsPath => Path.Combine(UserHome, ".claude", "settings.json");
     private static string AntigravityHooksPath => Path.Combine(UserHome, ".gemini", "config", "hooks.json");
+    private static string CodexHooksPath => Path.Combine(UserHome, ".codex", "hooks.json");
 
     public void AutoConfigureOnStartup()
     {
@@ -63,6 +74,12 @@ public sealed class AgentIntegrationInstaller
             {
                 InstallAntigravityHooks();
             }
+
+            if (!UserPreferencesStore.Shared.OptOutCodexAutoConnect &&
+                Directory.Exists(Path.GetDirectoryName(CodexHooksPath)!))
+            {
+                InstallCodexHooks();
+            }
         }
         catch (Exception ex)
         {
@@ -70,29 +87,7 @@ public sealed class AgentIntegrationInstaller
         }
     }
 
-    public bool IsClaudeHooksInstalled()
-    {
-        var root = LoadJsonObject(ClaudeSettingsPath);
-        if (root?["hooks"] is not JsonObject hooks) return false;
-        foreach (var kv in hooks)
-        {
-            if (kv.Value is not JsonArray entries) continue;
-            foreach (var entry in entries)
-            {
-                if (entry?["hooks"] is not JsonArray sub) continue;
-                foreach (var h in sub)
-                {
-                    string cmd = h?["command"]?.GetValue<string>() ?? "";
-                    if (cmd.Contains(ClaudeHookMarker, StringComparison.OrdinalIgnoreCase) ||
-                        cmd.Contains(ClaudeHookMarkerSlash, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
+    public bool IsClaudeHooksInstalled() => HasCommandHook(ClaudeSettingsPath, ClaudeHookMarker);
 
     public void ToggleClaudeHooks()
     {
@@ -108,43 +103,102 @@ public sealed class AgentIntegrationInstaller
         }
     }
 
-    public void InstallClaudeHooks()
+    public void InstallClaudeHooks() =>
+        InstallCommandHooks(ClaudeSettingsPath, Path.Combine("claude-code", "hook.ps1"), ClaudeHookMarker, ClaudeEvents, null);
+
+    public void UninstallClaudeHooks() => UninstallCommandHooks(ClaudeSettingsPath, ClaudeHookMarker);
+
+    public bool IsCodexHooksInstalled() => HasCommandHook(CodexHooksPath, CodexHookMarker);
+
+    public void ToggleCodexHooks()
     {
-        string hookScript = Path.Combine(IntegrationsRoot, "claude-code", "hook.ps1");
+        if (IsCodexHooksInstalled())
+        {
+            UserPreferencesStore.Shared.OptOutCodexAutoConnect = true;
+            UninstallCodexHooks();
+        }
+        else
+        {
+            UserPreferencesStore.Shared.OptOutCodexAutoConnect = false;
+            InstallCodexHooks();
+        }
+    }
+
+    public void InstallCodexHooks() =>
+        InstallCommandHooks(CodexHooksPath, Path.Combine("codex", "hook.ps1"), CodexHookMarker, CodexEvents, CodexMatcherEvents);
+
+    public void UninstallCodexHooks() => UninstallCommandHooks(CodexHooksPath, CodexHookMarker);
+
+    private static bool HasCommandHook(string configPath, string marker)
+    {
+        var root = LoadJsonObject(configPath);
+        if (root?["hooks"] is not JsonObject hooks) return false;
+        foreach (var kv in hooks)
+        {
+            if (kv.Value is not JsonArray entries) continue;
+            foreach (var entry in entries)
+            {
+                if (entry?["hooks"] is not JsonArray sub) continue;
+                foreach (var h in sub)
+                {
+                    string cmd = (h?["command"]?.GetValue<string>() ?? "").Replace('\\', '/');
+                    if (cmd.Contains(marker, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private void InstallCommandHooks(
+        string configPath,
+        string relativeScriptPath,
+        string marker,
+        IEnumerable<string> events,
+        HashSet<string>? matcherEvents)
+    {
+        string hookScript = Path.Combine(IntegrationsRoot, relativeScriptPath);
         if (!File.Exists(hookScript)) return;
 
-        var root = LoadJsonObject(ClaudeSettingsPath) ?? new JsonObject();
+        var root = LoadJsonObject(configPath) ?? new JsonObject();
         var hooks = root["hooks"] as JsonObject ?? new JsonObject();
-        StripClaudeChiikawaHooks(hooks);
+        StripCommandHooks(hooks, marker);
 
-        foreach (var ev in ClaudeEvents)
+        foreach (var ev in events)
         {
             string cmd = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{hookScript}\" {ev}";
-            var arr = hooks[ev] as JsonArray ?? new JsonArray();
-            arr.Add(new JsonObject
+            var entry = new JsonObject
             {
                 ["hooks"] = new JsonArray
                 {
                     new JsonObject { ["type"] = "command", ["command"] = cmd }
                 }
-            });
+            };
+            if (matcherEvents != null && matcherEvents.Contains(ev))
+            {
+                entry["matcher"] = "";
+            }
+            var arr = hooks[ev] as JsonArray ?? new JsonArray();
+            arr.Add(entry);
             hooks[ev] = arr;
         }
 
         root["hooks"] = hooks;
-        SaveJsonObject(ClaudeSettingsPath, root);
+        SaveJsonObject(configPath, root);
     }
 
-    public void UninstallClaudeHooks()
+    private static void UninstallCommandHooks(string configPath, string marker)
     {
-        var root = LoadJsonObject(ClaudeSettingsPath);
+        var root = LoadJsonObject(configPath);
         if (root?["hooks"] is not JsonObject hooks) return;
-        StripClaudeChiikawaHooks(hooks);
+        StripCommandHooks(hooks, marker);
         if (hooks.Count == 0) root.Remove("hooks");
-        SaveJsonObject(ClaudeSettingsPath, root);
+        SaveJsonObject(configPath, root);
     }
 
-    private static void StripClaudeChiikawaHooks(JsonObject hooks)
+    private static void StripCommandHooks(JsonObject hooks, string marker)
     {
         foreach (var key in hooks.Select(k => k.Key).ToList())
         {
@@ -157,9 +211,8 @@ public sealed class AgentIntegrationInstaller
                 {
                     foreach (var h in sub)
                     {
-                        string cmd = h?["command"]?.GetValue<string>() ?? "";
-                        if (cmd.Contains(ClaudeHookMarker, StringComparison.OrdinalIgnoreCase) ||
-                            cmd.Contains(ClaudeHookMarkerSlash, StringComparison.OrdinalIgnoreCase))
+                        string cmd = (h?["command"]?.GetValue<string>() ?? "").Replace('\\', '/');
+                        if (cmd.Contains(marker, StringComparison.OrdinalIgnoreCase))
                         {
                             isOurs = true;
                             break;
@@ -218,6 +271,38 @@ public sealed class AgentIntegrationInstaller
                     ["type"] = "command",
                     ["command"] = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{hookScript}\" PreInvocation",
                     ["timeout"] = 5
+                }
+            },
+            ["PreToolUse"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["matcher"] = "ask_question",
+                    ["hooks"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["type"] = "command",
+                            ["command"] = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{hookScript}\" PreToolUse",
+                            ["timeout"] = 5
+                        }
+                    }
+                }
+            },
+            ["PostToolUse"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["matcher"] = "ask_question",
+                    ["hooks"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["type"] = "command",
+                            ["command"] = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{hookScript}\" PostToolUse",
+                            ["timeout"] = 5
+                        }
+                    }
                 }
             },
             ["Stop"] = new JsonArray

@@ -16,6 +16,7 @@ HOOK_MARKER = "integrations/claude-code/hook.py"
 EVENTS = [
     "UserPromptSubmit",
     "PreToolUse",
+    "PostToolUse",
     "Stop",
     "StopFailure",
     "PreCompact",

@@ -22,11 +22,24 @@ $ev = $EventName
 if ($payload -and $payload.hookEventName) { $ev = [string]$payload.hookEventName }
 
 $state = $null
+$message = $null
 switch ($ev) {
     "SessionStart" { $state = "connect" }
     "PreInvocation" { $state = "working" }
+    "PreToolUse" {
+        $toolCalled = ""
+        if ($payload -and $payload.toolCall -and $payload.toolCall.name) {
+            $toolCalled = ([string]$payload.toolCall.name).Trim().ToLowerInvariant()
+        }
+        if ($toolCalled -eq "ask_question") {
+            $state = "wait"
+            $message = "Please answer the question!"
+        }
+    }
+    "PostToolUse" { $state = "working" }
     "Stop" {
-        if ($raw -and $raw.ToLowerInvariant() -match "rate_limit|quota|exhausted|429|token_limit") {
+        $termReason = if ($payload -and $payload.terminationReason) { ([string]$payload.terminationReason).ToUpperInvariant() } else { "" }
+        if ($termReason -eq "MAX_TOKEN_BUDGET_EXCEEDED" -or ($raw -and $raw.ToLowerInvariant() -match "max_token_budget_exceeded|rate_limit|quota|exhausted|429|token_limit")) {
             $state = "limit"
         } else {
             $state = "complete"
@@ -35,10 +48,12 @@ switch ($ev) {
 }
 
 if ($state) {
-    $body = @{
+    $bodyObj = @{
         tool = $toolName
         state = $state
-    } | ConvertTo-Json -Compress
+    }
+    if ($message) { $bodyObj["message"] = $message }
+    $body = $bodyObj | ConvertTo-Json -Compress
     try {
         $utf8Bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
         Invoke-RestMethod -Uri "$bridgeUrl/agent/event" -Method Post -ContentType "application/json; charset=utf-8" -Body $utf8Bytes -TimeoutSec 1 -NoProxy | Out-Null
@@ -49,5 +64,9 @@ if ($state) {
     }
 }
 
-Write-Output "{}"
+if ($ev -eq "PreToolUse") {
+    Write-Output '{"decision":"allow"}'
+} else {
+    Write-Output "{}"
+}
 exit 0
