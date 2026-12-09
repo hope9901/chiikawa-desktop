@@ -177,6 +177,42 @@ jobs:
           if (-not $alive) { throw "Portable app exited early." }
           if ((Get-Content $startup -Raw) -notmatch "Overlay window loaded") { throw "Portable overlay never loaded." }
 
+      - name: Speech bubble shows only table lines (AI events)
+        shell: pwsh
+        run: |
+          # Regression test: AI tools / generative models send free-form progress text in
+          # "message". It must never reach the bubble (it overflowed and clipped it);
+          # only the character's fixed line from spec/character_fsm.json may appear.
+          Get-Process | Where-Object { $_.ProcessName -like "ChiikawaDesktop*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+          $spec = Get-Content spec/character_fsm.json -Raw | ConvertFrom-Json
+          $hachi = $spec.defaultCharacters | Where-Object { $_.id -eq "hachiware" }
+          $expected = $hachi.stateSpeeches.WORK_ACTIVE
+          $p = Start-Process -FilePath "dist/ChiikawaDesktop-Windows-x64.exe" -PassThru
+          $base = "http://127.0.0.1:47621"
+          $up = $false
+          for ($i = 0; $i -lt 60 -and -not $up; $i++) {
+            try { Invoke-RestMethod "$base/health" -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 }
+          }
+          if (-not $up) { Stop-Process -Id $p.Id -Force; throw "Agent bridge did not start." }
+          Start-Sleep -Seconds 6   # let the character land so the event applies immediately
+
+          $long = "Analyzing src/components/SpeechBubble.tsx and updating 14 unit tests, then running the full build and lint pipeline before committing the refactor"
+          $body = @{ tool = "claude"; state = "working"; character = "hachiware"; message = $long } | ConvertTo-Json -Compress
+          Invoke-RestMethod "$base/agent/event" -Method Post -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body)) | ConvertTo-Json -Compress | Write-Host
+
+          $speech = $null
+          for ($i = 0; $i -lt 20; $i++) {
+            $status = Invoke-RestMethod "$base/status"
+            $h = $status.activeCharacters | Where-Object { $_.id -eq "hachiware" }
+            if ($h -and $h.speech) { $speech = $h.speech; break }
+            Start-Sleep -Milliseconds 500
+          }
+          Stop-Process -Id $p.Id -Force
+          Write-Host "Bubble text: '$speech' (expected table line: '$expected')"
+          if ($speech -eq $long -or $speech -like "*Analyzing*") { throw "Free-form AI message reached the speech bubble." }
+          if ($speech -ne $expected) { throw "Bubble did not show the table line for WORK_ACTIVE." }
+          Write-Host "OK: AI message ignored, bubble shows only the table line."
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

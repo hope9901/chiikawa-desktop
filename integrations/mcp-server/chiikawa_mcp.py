@@ -20,12 +20,11 @@ DEFAULT_TOOL = os.environ.get("CHIIKAWA_DEFAULT_TOOL", "claude")
 TOOLS = [
     {
         "name": "chiikawa_work_start",
-        "description": "Switch the mapped desktop character into working/studying animation while the AI agent is working.",
+        "description": "Switch the mapped desktop character into working/studying animation while the AI agent is working. The speech bubble uses the character's fixed line; no text is needed.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "tool": {"type": "string", "description": "AI tool name (claude, gemini, gpt, codex, etc.)."},
-                "message": {"type": "string", "description": "Optional short Korean/English speech bubble text."},
                 "character": {"type": "string", "description": "Optional character override (hachiware, chiikawa, usagi, momonga)."},
             },
         },
@@ -37,7 +36,6 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "tool": {"type": "string", "description": "AI tool name (claude, gemini, gpt, codex, etc.)."},
-                "message": {"type": "string", "description": "Optional completion speech bubble text."},
                 "character": {"type": "string", "description": "Optional character override."},
             },
         },
@@ -49,7 +47,6 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "tool": {"type": "string", "description": "AI tool name."},
-                "message": {"type": "string", "description": "Optional alert speech bubble text."},
                 "character": {"type": "string", "description": "Optional character override."},
             },
         },
@@ -61,7 +58,6 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "tool": {"type": "string", "description": "AI tool name."},
-                "message": {"type": "string", "description": "Optional warning message (e.g. token limit reached)."},
                 "character": {"type": "string", "description": "Optional character override."},
             },
         },
@@ -113,7 +109,8 @@ def handle_tool_call(name: str, args: dict) -> dict:
     payload = {
         "tool": args.get("tool") or DEFAULT_TOOL,
         "state": state,
-        "message": args.get("message"),
+        # No "message": the speech bubble only shows each character's fixed lines from
+        # spec/character_fsm.json, so free-form model text can never overflow it.
         "character": args.get("character"),
     }
     return http_json("POST", "/agent/event", payload)

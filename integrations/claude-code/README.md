@@ -62,7 +62,7 @@ ChiikawaDesktop이 실행 중일 때 터미널에서 아래 명령어로 각 상
 # 1. 작업 중 (하치와레 work/ 에셋)
 curl -X POST http://127.0.0.1:47621/agent/event \
   -H "Content-Type: application/json" \
-  -d '{"tool":"claude","state":"working","message":"코드 분석 중이야! 💻"}'
+  -d '{"tool":"claude","state":"working"}'
 
 # 2. 작업 완료 (하치와레 work_done/ 에셋 -> 4.5초 후 산책 복귀)
 curl -X POST http://127.0.0.1:47621/agent/event \
@@ -72,10 +72,12 @@ curl -X POST http://127.0.0.1:47621/agent/event \
 # 3. 토큰 소진 경고 (하치와레 work_limit/ 에셋)
 curl -X POST http://127.0.0.1:47621/agent/event \
   -H "Content-Type: application/json" \
-  -d '{"tool":"claude","state":"limit","message":"앗.. 토큰이 다 떨어졌어..! 🪫"}'
+  -d '{"tool":"claude","state":"limit"}'
 
 # 4. Gemini 테스트 (치이카와 자동 소환 + work/ 에셋)
 curl -X POST http://127.0.0.1:47621/agent/event \
   -H "Content-Type: application/json" \
   -d '{"tool":"gemini","state":"working"}'
 ```
+
+> 💡 말풍선 문구는 캐릭터별 고정 대사표(`spec/character_fsm.json`의 `stateSpeeches`)에서만 나옵니다. 요청에 `message`를 넣어도 말풍선에는 표시되지 않습니다(긴 작업 설명 때문에 말풍선이 잘리는 문제 방지).

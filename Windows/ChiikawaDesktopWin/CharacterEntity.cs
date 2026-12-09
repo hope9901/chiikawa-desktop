@@ -83,7 +83,7 @@ public sealed class CharacterEntity
     public double AnimPhase { get; private set; }
 
     // Deferred AI state preserved across airborne/climbing/landing transitions
-    private (AgentEventKind Kind, string? Message)? _pendingAgentEvent;
+    private AgentEventKind? _pendingAgentEvent;
 
     public CharacterEntity(
         CharacterFSMSpec.CharacterProfileSpec profile,
@@ -544,7 +544,7 @@ public sealed class CharacterEntity
                     if (_pendingAgentEvent is { } pending)
                     {
                         _pendingAgentEvent = null;
-                        ApplyAgentEvent(pending.Kind, pending.Message);
+                        ApplyAgentEvent(pending);
                     }
                     else
                     {
@@ -569,7 +569,7 @@ public sealed class CharacterEntity
                 {
                     if (CurrentAgentEventKind is { } activeKind)
                     {
-                        _pendingAgentEvent = (activeKind, ActiveSpeechText);
+                        _pendingAgentEvent = activeKind;
                     }
                     X = Math.Clamp(X, minScreenX, maxScreenX);
                     Y = Math.Max(floorY, Math.Min(Y, maxScreenY));
@@ -595,17 +595,22 @@ public sealed class CharacterEntity
         _ => null
     };
 
+    /// Applies an AI tool event (working / complete / wait / limit / clear).
+    ///
+    /// The optional <paramref name="message"/> sent by hooks, the MCP server or the
+    /// ChatGPT extension is deliberately NOT shown: generative models put free-form
+    /// progress text there ("Analyzing src/... and updating tests ..."), which overflowed
+    /// and clipped the speech bubble. The bubble always shows this character's fixed
+    /// line from spec/character_fsm.json (stateSpeeches.WORK_*). The parameter is kept
+    /// so existing clients that still send it keep working.
     public void ApplyAgentEvent(AgentEventKind kind, string? message = null)
     {
-        string? customMessage = string.IsNullOrWhiteSpace(message) ? null : message.Trim();
-
         if (kind == AgentEventKind.Clear)
         {
             _pendingAgentEvent = null;
             if (CurrentAgentEventKind != null)
             {
                 Transition(CharacterStateID.IDLE);
-                if (customMessage != null) ShowSpeech(customMessage, 2.5);
             }
             return;
         }
@@ -614,7 +619,7 @@ public sealed class CharacterEntity
             or CharacterStateID.JUMP_STEP or CharacterStateID.CLIMB_WALL
             or CharacterStateID.CLIMB_REST or CharacterStateID.DRAGGED_STRUGGLE)
         {
-            _pendingAgentEvent = (kind, customMessage);
+            _pendingAgentEvent = kind;
             return;
         }
         _pendingAgentEvent = null;
@@ -637,7 +642,7 @@ public sealed class CharacterEntity
                     StateElapsed = 0.0;
                 }
                 TargetStateDuration = staleDur;
-                string workText = customMessage ?? SpeechFor("WORK_ACTIVE", "열심히 일하는 중이야! 💻");
+                string workText = SpeechFor("WORK_ACTIVE", "열심히 일하는 중이야! 💻");
                 if (!string.IsNullOrEmpty(workText)) ShowSpeech(workText, 3.5);
                 break;
 
@@ -645,7 +650,7 @@ public sealed class CharacterEntity
                 AudioAssetPlayer.Shared.StopSong(Profile.Id);
                 Transition(CharacterStateID.WORK_COMPLETE);
                 TargetStateDuration = completeDur;
-                string doneText = customMessage ?? SpeechFor("WORK_COMPLETE", "다 끝났다!! 수고했어! ✨");
+                string doneText = SpeechFor("WORK_COMPLETE", "다 끝났다!! 수고했어! ✨");
                 if (!string.IsNullOrEmpty(doneText)) ShowSpeech(doneText, completeDur);
                 break;
 
@@ -653,7 +658,7 @@ public sealed class CharacterEntity
                 AudioAssetPlayer.Shared.StopSong(Profile.Id);
                 Transition(CharacterStateID.WORK_WAIT);
                 TargetStateDuration = staleDur;
-                string waitText = customMessage ?? SpeechFor("WORK_WAIT", "확인해 줄게 있어! 👀");
+                string waitText = SpeechFor("WORK_WAIT", "확인해 줄게 있어! 👀");
                 if (!string.IsNullOrEmpty(waitText)) ShowSpeech(waitText, 6.0);
                 break;
 
@@ -661,7 +666,7 @@ public sealed class CharacterEntity
                 AudioAssetPlayer.Shared.StopSong(Profile.Id);
                 Transition(CharacterStateID.WORK_LIMIT);
                 TargetStateDuration = limitDur;
-                string limitText = customMessage ?? SpeechFor("WORK_LIMIT", "앗.. 토큰이 다 떨어졌어..! 🪫");
+                string limitText = SpeechFor("WORK_LIMIT", "앗.. 토큰이 다 떨어졌어..! 🪫");
                 if (!string.IsNullOrEmpty(limitText)) ShowSpeech(limitText, limitDur);
                 break;
         }
@@ -824,8 +829,32 @@ public sealed class CharacterEntity
         }
     }
 
+    /// Every line this character may say: its entries in spec/character_fsm.json
+    /// (stateSpeeches, clickSpeech, catchphrases). Nothing else can reach the bubble.
+    private HashSet<string>? _allowedSpeeches;
+
+    private HashSet<string> AllowedSpeeches => _allowedSpeeches ??= BuildAllowedSpeeches();
+
+    private HashSet<string> BuildAllowedSpeeches()
+    {
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrEmpty(Profile.ClickSpeech)) set.Add(Profile.ClickSpeech);
+        foreach (var line in Profile.Catchphrases)
+            if (!string.IsNullOrEmpty(line)) set.Add(line);
+        if (Profile.StateSpeeches != null)
+            foreach (var line in Profile.StateSpeeches.Values)
+                if (!string.IsNullOrEmpty(line)) set.Add(line);
+        return set;
+    }
+
+    /// Shows a speech bubble, but only with a line from this character's speech table.
+    /// Any other text (e.g. AI progress messages, missing-table fallbacks) is ignored.
     public void ShowSpeech(string text, double? durationSeconds = null)
     {
+        if (string.IsNullOrEmpty(text) || !AllowedSpeeches.Contains(text))
+        {
+            return;
+        }
         ActiveSpeechText = text;
         _speechTimer = durationSeconds ?? _fsmSpec.InteractionTimings.SpeechBubbleDurationSeconds;
     }
