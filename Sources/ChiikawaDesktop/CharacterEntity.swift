@@ -77,7 +77,7 @@ public final class CharacterEntity {
     public private(set) var animPhase: Double = 0.0
 
     // Deferred AI state to apply once airborne/climbing/landing transitions finish
-    private var pendingAgentEvent: (kind: AgentEventKind, message: String?)?
+    private var pendingAgentEvent: AgentEventKind?
 
     public init(
         profile: CharacterFSMSpec.CharacterProfileSpec,
@@ -610,7 +610,7 @@ public final class CharacterEntity {
             if stateElapsed >= targetStateDuration {
                 if let pending = pendingAgentEvent {
                     pendingAgentEvent = nil
-                    applyAgentEvent(pending.kind, message: pending.message)
+                    applyAgentEvent(pending)
                 } else {
                     transition(to: .idle)
                 }
@@ -632,7 +632,7 @@ public final class CharacterEntity {
                 currentPlatform = resolved.segment
             } else {
                 if let activeKind = currentAgentEventKind {
-                    pendingAgentEvent = (activeKind, activeSpeechText)
+                    pendingAgentEvent = activeKind
                 }
                 x = min(max(x, minScreenX), maxScreenX)
                 y = max(floorY, min(y, maxScreenY))
@@ -657,15 +657,19 @@ public final class CharacterEntity {
         }
     }
 
+    /// Applies an AI tool event (working / complete / wait / limit / clear).
+    ///
+    /// The optional `message` sent by hooks, the MCP server or the ChatGPT extension is
+    /// deliberately NOT shown: generative models put free-form progress text there
+    /// ("Analyzing src/... and updating tests ..."), which overflowed and clipped the
+    /// speech bubble. The bubble always shows this character's fixed line from
+    /// spec/character_fsm.json (stateSpeeches.WORK_*). The parameter is kept so existing
+    /// clients that still send it keep working.
     public func applyAgentEvent(_ kind: AgentEventKind, message: String? = nil) {
-        let trimmed = message?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let customMessage = (trimmed?.isEmpty == false) ? trimmed : nil
-
         if kind == .clear {
             pendingAgentEvent = nil
             if currentAgentEventKind != nil {
                 transition(to: .idle)
-                if let customMessage { showSpeech(customMessage, duration: 2.5) }
             }
             return
         }
@@ -673,7 +677,7 @@ public final class CharacterEntity {
         // Preserve AI event across mid-air / climbing / grabbed transitions so it resumes upon landing
         switch state {
         case .fall, .fallFromGrab, .jumpStep, .climbWall, .climbRest, .draggedStruggle:
-            pendingAgentEvent = (kind, customMessage)
+            pendingAgentEvent = kind
             return
         default:
             pendingAgentEvent = nil
@@ -693,28 +697,28 @@ public final class CharacterEntity {
                 stateElapsed = 0.0
             }
             targetStateDuration = staleDur
-            let text = customMessage ?? speech(for: "WORK_ACTIVE", fallback: "열심히 일하는 중이야! 💻")
+            let text = speech(for: "WORK_ACTIVE", fallback: "열심히 일하는 중이야! 💻")
             if !text.isEmpty { showSpeech(text, duration: 3.5) }
 
         case .complete:
             AudioAssetPlayer.shared.stopSong(for: profile.id)
             transition(to: .workComplete)
             targetStateDuration = completeDur
-            let text = customMessage ?? speech(for: "WORK_COMPLETE", fallback: "다 끝났다!! 수고했어! ✨")
+            let text = speech(for: "WORK_COMPLETE", fallback: "다 끝났다!! 수고했어! ✨")
             if !text.isEmpty { showSpeech(text, duration: completeDur) }
 
         case .wait:
             AudioAssetPlayer.shared.stopSong(for: profile.id)
             transition(to: .workWait)
             targetStateDuration = staleDur
-            let text = customMessage ?? speech(for: "WORK_WAIT", fallback: "확인해 줄게 있어! 👀")
+            let text = speech(for: "WORK_WAIT", fallback: "확인해 줄게 있어! 👀")
             if !text.isEmpty { showSpeech(text, duration: 6.0) }
 
         case .limit:
             AudioAssetPlayer.shared.stopSong(for: profile.id)
             transition(to: .workLimit)
             targetStateDuration = limitDur
-            let text = customMessage ?? speech(for: "WORK_LIMIT", fallback: "앗.. 토큰이 다 떨어졌어..! 🪫")
+            let text = speech(for: "WORK_LIMIT", fallback: "앗.. 토큰이 다 떨어졌어..! 🪫")
             if !text.isEmpty { showSpeech(text, duration: limitDur) }
 
         case .clear:
@@ -841,7 +845,20 @@ public final class CharacterEntity {
         }
     }
 
+    /// Every line this character may say: its entries in spec/character_fsm.json
+    /// (stateSpeeches, clickSpeech, catchphrases). Nothing else can reach the bubble.
+    private lazy var allowedSpeeches: Set<String> = {
+        var set = Set<String>()
+        if !profile.clickSpeech.isEmpty { set.insert(profile.clickSpeech) }
+        for line in profile.catchphrases where !line.isEmpty { set.insert(line) }
+        for line in (profile.stateSpeeches ?? [:]).values where !line.isEmpty { set.insert(line) }
+        return set
+    }()
+
+    /// Shows a speech bubble, but only with a line from this character's speech table.
+    /// Any other text (e.g. AI progress messages, missing-table fallbacks) is ignored.
     public func showSpeech(_ text: String, duration: Double? = nil) {
+        guard !text.isEmpty, allowedSpeeches.contains(text) else { return }
         activeSpeechText = text
         speechTimer = duration ?? fsmSpec.interactionTimings.speechBubbleDurationSeconds
     }
