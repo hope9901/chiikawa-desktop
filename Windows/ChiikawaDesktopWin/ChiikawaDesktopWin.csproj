@@ -9,6 +9,7 @@
     <AssemblyName>ChiikawaDesktop</AssemblyName>
     <RootNamespace>ChiikawaDesktopWin</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\app-icon.ico</ApplicationIcon>
     <!-- DPI awareness is declared in app.manifest (the WPF way). WFAC010 is a
          WinForms-only analyzer suggestion that does not apply to this WPF app. -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
@@ -49,7 +50,7 @@
     <Content Include="..\..\spec\**\*.json" Link="spec\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="..\..\assets\**\*.png;..\..\assets\**\*.mp3;..\..\assets\**\*.wav;..\..\assets\**\*.m4a" Link="assets\%(RecursiveDir)%(Filename)%(Extension)">
+    <Content Include="..\..\assets\**\*.png;..\..\assets\**\*.ico;..\..\assets\**\*.mp3;..\..\assets\**\*.wav;..\..\assets\**\*.m4a" Link="assets\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
@@ -57,7 +58,7 @@
   <!-- Single-file EXE: resources are embedded and unpacked by AppResources.cs. -->
   <ItemGroup Condition="'$(PublishSingleFile)' == 'true'">
     <EmbeddedResource Include="..\..\spec\**\*.json" LogicalName="res/spec/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
-    <EmbeddedResource Include="..\..\assets\**\*.png;..\..\assets\**\*.mp3;..\..\assets\**\*.wav;..\..\assets\**\*.m4a" LogicalName="res/assets/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="..\..\assets\**\*.png;..\..\assets\**\*.ico;..\..\assets\**\*.mp3;..\..\assets\**\*.wav;..\..\assets\**\*.m4a" LogicalName="res/assets/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
 
 </Project>

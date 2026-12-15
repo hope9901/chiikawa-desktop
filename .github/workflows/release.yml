@@ -73,6 +73,10 @@ jobs:
           Write-Host ("Time until overlay window loaded: {0:N1}s" -f $sw.Elapsed.TotalSeconds)
           Start-Sleep -Seconds 15
 
+          $resRoot = Get-ChildItem (Join-Path $env:LOCALAPPDATA "ChiikawaDesktop/resources") -Directory | Select-Object -First 1
+          $appIconIco = Join-Path $resRoot.FullName "assets/app-icon.ico"
+          if (-not (Test-Path $appIconIco)) { throw "Missing unpacked assets/app-icon.ico" }
+
           # The .NET host should unpack only the WPF native DLLs now (not ~400 files).
           $hostDir = Join-Path $env:TEMP ".net"
           if (Test-Path $hostDir) {
@@ -153,6 +157,7 @@ jobs:
           lipo -archs "$APP/Contents/MacOS/ChiikawaDesktop" | grep -q x86_64
           plutil -lint "$APP/Contents/Info.plist"
           codesign --verify --deep --strict --verbose=2 "$APP"
+          test -f "$APP/Contents/Resources/AppIcon.icns"
           test -f "$APP/Contents/Resources/spec/physics_and_world.json"
           echo "PNG sprites: $(find "$APP/Contents/Resources/assets" -name '*.png' | wc -l)"
           echo "Songs: $(find "$APP/Contents/Resources/assets" -name '*.m4a' | wc -l)"

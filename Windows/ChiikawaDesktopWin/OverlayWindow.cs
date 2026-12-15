@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
@@ -27,13 +29,33 @@ public sealed class OverlayWindow : Window
 
     private IntPtr _hwnd = IntPtr.Zero;
     private bool _isClickThrough = true;
+    private bool _isMenuOpen;
+    private bool _shownRestBalloon;
     private CharacterEntity? _grabbedCharacter;
     private Forms.NotifyIcon? _trayIcon;
+    private System.Drawing.Icon? _customTrayIcon;
     private readonly Dictionary<Guid, int> _lastVisualFingerprints = new();
 
     public List<CharacterEntity> Characters { get; } = new();
     public bool WanderingEnabled { get; private set; } = true;
     public double CurrentScale { get; private set; } = 1.0;
+    public BitmapSource? MiniDockIcon { get; private set; }
+    public bool IsMiniDockHovered { get; private set; }
+
+    public Rect MiniDockRect
+    {
+        get
+        {
+            var wa = Forms.Screen.PrimaryScreen?.WorkingArea ?? new System.Drawing.Rectangle(0, 0, 1280, 720);
+            double vLeft = Left;
+            double vBottom = Top + Height;
+            double workRight = ScreenCoords.PxToDip(wa.Right) - vLeft;
+            double workBottomY = Math.Max(0.0, vBottom - ScreenCoords.PxToDip(wa.Bottom));
+            const double size = 48.0;
+            const double margin = 16.0;
+            return new Rect(workRight - size - margin, workBottomY + margin, size, size);
+        }
+    }
 
     public OverlayWindow(SpecBundle specBundle)
     {
@@ -55,11 +77,16 @@ public sealed class OverlayWindow : Window
         Width = SystemParameters.VirtualScreenWidth;
         Height = SystemParameters.VirtualScreenHeight;
 
+        MiniDockIcon = LoadMiniDockIcon();
         _canvas = new OverlayCanvas(this, _spriteRepository);
         Content = _canvas;
 
         Loaded += OnLoaded;
-        Closing += (_, _) => _trayIcon?.Dispose();
+        Closing += (_, _) =>
+        {
+            _trayIcon?.Dispose();
+            _customTrayIcon?.Dispose();
+        };
 
         _lastUpdateTimestamp = _uptime.Elapsed.TotalSeconds;
         _timer = new DispatcherTimer(DispatcherPriority.Render)
@@ -124,15 +151,30 @@ public sealed class OverlayWindow : Window
         double startY = Height - 140.0;
 
         Characters.Add(new CharacterEntity(profile, _specBundle.CharacterFSM, _physicsWorld, startX, startY, CurrentScale));
+        IsMiniDockHovered = false;
+        UpdateClickThroughState();
         _canvas.InvalidateVisual();
         return true;
     }
 
     public void RemoveCharacter(string id)
     {
+        int before = Characters.Count;
         AudioAssetPlayer.Shared.StopSong(id);
         Characters.RemoveAll(c => c.Profile.Id == id);
+        _lastVisualFingerprints.Clear();
+        UpdateClickThroughState();
         _canvas.InvalidateVisual();
+
+        if (before > 0 && Characters.Count == 0 && !_shownRestBalloon)
+        {
+            _shownRestBalloon = true;
+            _trayIcon?.ShowBalloonTip(
+                3500,
+                "치이카와 데스크톱",
+                "모든 캐릭터가 휴식 중이에요. 우측 하단 아이콘이나 트레이 아이콘을 클릭해 다시 소환할 수 있어요!",
+                Forms.ToolTipIcon.Info);
+        }
     }
 
     public void ToggleCharacter(string id)
@@ -227,14 +269,20 @@ public sealed class OverlayWindow : Window
         if (_hwnd == IntPtr.Zero) return;
 
         bool shouldIgnore;
-        if (_grabbedCharacter != null)
+        if (_grabbedCharacter != null || _isMenuOpen)
         {
             shouldIgnore = false;
         }
         else
         {
             Point mousePt = GetMouseBottomLeftPoint();
-            bool hovering = Characters.Any(c => c.HitboxRect.Contains(mousePt));
+            bool hoveringDock = Characters.Count == 0 && MiniDockRect.Contains(mousePt);
+            if (hoveringDock != IsMiniDockHovered)
+            {
+                IsMiniDockHovered = hoveringDock;
+                _canvas.InvalidateVisual();
+            }
+            bool hovering = Characters.Any(c => c.HitboxRect.Contains(mousePt)) || hoveringDock;
             shouldIgnore = !hovering;
         }
 
@@ -251,6 +299,11 @@ public sealed class OverlayWindow : Window
 
     public bool HandleCanvasMouseDown(Point bottomLeftPt)
     {
+        if (Characters.Count == 0 && MiniDockRect.Contains(bottomLeftPt))
+        {
+            OpenContextMenu(null);
+            return false;
+        }
         var target = Characters.AsEnumerable().Reverse().FirstOrDefault(c => c.HitboxRect.Contains(bottomLeftPt));
         if (target != null)
         {
@@ -291,24 +344,90 @@ public sealed class OverlayWindow : Window
 
     public void HandleCanvasRightClick(Point bottomLeftPt)
     {
+        if (Characters.Count == 0 && MiniDockRect.Contains(bottomLeftPt))
+        {
+            OpenContextMenu(null);
+            return;
+        }
         var target = Characters.AsEnumerable().Reverse().FirstOrDefault(c => c.HitboxRect.Contains(bottomLeftPt));
         if (target == null) return;
         OpenContextMenu(target);
+    }
+
+    private System.Drawing.Icon LoadTrayIcon()
+    {
+        string[] candidates =
+        {
+            Path.Combine(_specBundle.ProjectRootDirectory, "assets", "app-icon.ico"),
+            Path.Combine(AppContext.BaseDirectory, "assets", "app-icon.ico")
+        };
+        foreach (var path in candidates)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    _customTrayIcon = new System.Drawing.Icon(path);
+                    return _customTrayIcon;
+                }
+            }
+            catch { }
+        }
+        try
+        {
+            string? exePath = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exePath))
+            {
+                var assoc = System.Drawing.Icon.ExtractAssociatedIcon(exePath);
+                if (assoc != null)
+                {
+                    _customTrayIcon = assoc;
+                    return assoc;
+                }
+            }
+        }
+        catch { }
+        return System.Drawing.SystemIcons.Application;
+    }
+
+    private BitmapSource? LoadMiniDockIcon()
+    {
+        string[] candidates =
+        {
+            Path.Combine(_specBundle.ProjectRootDirectory, "assets", "app-icon.png"),
+            Path.Combine(AppContext.BaseDirectory, "assets", "app-icon.png")
+        };
+        foreach (var path in candidates)
+        {
+            try
+            {
+                if (!File.Exists(path)) continue;
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.UriSource = new Uri(path, UriKind.Absolute);
+                bmp.EndInit();
+                bmp.Freeze();
+                return bmp;
+            }
+            catch { }
+        }
+        return null;
     }
 
     private void SetupSystemTray()
     {
         _trayIcon = new Forms.NotifyIcon
         {
-            Text = "ChiikawaDesktop",
-            Icon = System.Drawing.SystemIcons.Application,
+            Text = "치이카와 데스크톱 (클릭하여 메뉴 열기)",
+            Icon = LoadTrayIcon(),
             Visible = true
         };
-        _trayIcon.MouseClick += (_, args) =>
+        _trayIcon.MouseUp += (_, args) =>
         {
             if (args.Button is Forms.MouseButtons.Left or Forms.MouseButtons.Right)
             {
-                OpenContextMenu(null);
+                Dispatcher.BeginInvoke(() => OpenContextMenu(null));
             }
         };
     }
@@ -461,6 +580,15 @@ public sealed class OverlayWindow : Window
         menu.Items.Add(quitItem);
 
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        menu.StaysOpen = false;
+        _isMenuOpen = true;
+        UpdateClickThroughState();
+        menu.Closed += (_, _) =>
+        {
+            _isMenuOpen = false;
+            UpdateClickThroughState();
+        };
+        if (_hwnd != IntPtr.Zero) SetForegroundWindow(_hwnd);
         Activate();
         menu.IsOpen = true;
     }
@@ -479,6 +607,7 @@ public sealed class OverlayWindow : Window
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT lpPoint);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     #endregion
 }
@@ -541,6 +670,12 @@ public sealed class OverlayCanvas : FrameworkElement
     {
         double screenH = _window.Height;
 
+        if (_window.Characters.Count == 0)
+        {
+            DrawMiniDock(dc, screenH);
+            return;
+        }
+
         foreach (var c in _window.Characters)
         {
             double w = c.Width;
@@ -597,5 +732,52 @@ public sealed class OverlayCanvas : FrameworkElement
 
         dc.DrawRoundedRectangle(Brushes.White, new Pen(Brushes.DimGray, 1.5), rect, 10, 10);
         dc.DrawText(ft, new Point(rect.Left + padX, rect.Top + padY));
+    }
+
+    private void DrawMiniDock(DrawingContext dc, double screenH)
+    {
+        Rect dock = _window.MiniDockRect;
+        double top = screenH - (dock.Y + dock.Height);
+        var center = new Point(dock.X + dock.Width * 0.5, top + dock.Height * 0.5);
+        double radius = dock.Width * 0.5;
+
+        byte alpha = _window.IsMiniDockHovered ? (byte)245 : (byte)215;
+        var bg = new SolidColorBrush(Color.FromArgb(alpha, 255, 253, 249));
+        var borderColor = _window.IsMiniDockHovered
+            ? Color.FromRgb(74, 144, 217)
+            : Color.FromRgb(108, 166, 205);
+        dc.DrawEllipse(bg, new Pen(new SolidColorBrush(borderColor), _window.IsMiniDockHovered ? 2.5 : 2.0), center, radius, radius);
+
+        if (_window.MiniDockIcon != null)
+        {
+            double iconSize = dock.Width * 0.72;
+            dc.DrawImage(_window.MiniDockIcon, new Rect(center.X - iconSize * 0.5, center.Y - iconSize * 0.5, iconSize, iconSize));
+        }
+        else
+        {
+            var fallbackText = new FormattedText(
+                "🐾",
+                CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight,
+                new Typeface("Segoe UI Emoji"),
+                20.0,
+                Brushes.DarkSlateGray,
+                1.25);
+            dc.DrawText(fallbackText, new Point(center.X - fallbackText.Width * 0.5, center.Y - fallbackText.Height * 0.5));
+        }
+
+        var badgeText = new FormattedText(
+            "소환",
+            CultureInfo.CurrentUICulture,
+            FlowDirection.LeftToRight,
+            new Typeface("Malgun Gothic"),
+            9.5,
+            Brushes.White,
+            1.25);
+        double pw = badgeText.Width + 10.0;
+        double ph = badgeText.Height + 2.0;
+        var pillRect = new Rect(center.X - pw * 0.5, top + dock.Height - ph + 4.0, pw, ph);
+        dc.DrawRoundedRectangle(new SolidColorBrush(borderColor), null, pillRect, 7, 7);
+        dc.DrawText(badgeText, new Point(pillRect.Left + 5.0, pillRect.Top + 1.0));
     }
 }
