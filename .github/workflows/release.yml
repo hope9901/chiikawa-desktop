@@ -98,9 +98,14 @@ jobs:
           $claudePs1 = Join-Path $resRoot.FullName "integrations/claude-code/hook.ps1"
           $agyPs1 = Join-Path $resRoot.FullName "integrations/antigravity/hook.ps1"
           $gptManifest = Join-Path $resRoot.FullName "integrations/chatgpt-extension/manifest.json"
+          $appIconIco = Join-Path $resRoot.FullName "assets/app-icon.ico"
           if (-not (Test-Path $claudePs1)) { throw "Missing unpacked claude hook.ps1" }
           if (-not (Test-Path $agyPs1)) { throw "Missing unpacked antigravity hook.ps1" }
           if (-not (Test-Path $gptManifest)) { throw "Missing unpacked chatgpt-extension manifest.json" }
+          if (-not (Test-Path $appIconIco)) { throw "Missing unpacked assets/app-icon.ico" }
+
+          $wakeRes = Invoke-RestMethod -Uri "http://127.0.0.1:47621/app/wake" -Method Post -ContentType "application/json" -Body "{}" -TimeoutSec 3
+          if (-not $wakeRes.ok -or $wakeRes.wokeUp -ne $false) { throw "Unexpected /app/wake response while character active" }
 
           '{"hook_event_name":"UserPromptSubmit"}' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $claudePs1 UserPromptSubmit
           $stWork = Invoke-RestMethod -Uri "http://127.0.0.1:47621/status" -Method Get -TimeoutSec 3
@@ -240,6 +245,7 @@ jobs:
           lipo -archs "$APP/Contents/MacOS/ChiikawaDesktop" | grep -q x86_64
           plutil -lint "$APP/Contents/Info.plist"
           codesign --verify --deep --strict --verbose=2 "$APP"
+          test -f "$APP/Contents/Resources/AppIcon.icns"
           test -f "$APP/Contents/Resources/spec/physics_and_world.json"
           echo "PNG sprites: $(find "$APP/Contents/Resources/assets" -name '*.png' | wc -l)"
           echo "Songs: $(find "$APP/Contents/Resources/assets" -name '*.m4a' | wc -l)"

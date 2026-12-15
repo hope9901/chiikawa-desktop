@@ -19,11 +19,13 @@ public final class AgentBridgeServer {
     private var listener: NWListener?
     private let onEvent: EventHandler
     private let onStatus: StatusProvider
+    private let onWake: StatusProvider?
 
-    public init(port: Int, onEvent: @escaping EventHandler, onStatus: @escaping StatusProvider) {
+    public init(port: Int, onEvent: @escaping EventHandler, onStatus: @escaping StatusProvider, onWake: StatusProvider? = nil) {
         self.port = UInt16(clamping: port)
         self.onEvent = onEvent
         self.onStatus = onStatus
+        self.onWake = onWake
     }
 
     public func start() {
@@ -156,6 +158,20 @@ public final class AgentBridgeServer {
                 let snapshot = self.onStatus()
                 self.queue.async {
                     self.sendJSON(status: "200 OK", payload: snapshot, on: connection)
+                }
+            }
+            return
+        }
+
+        if method == "POST" && path == "/app/wake" {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else {
+                    connection.cancel()
+                    return
+                }
+                let result = self.onWake?() ?? ["ok": true, "wokeUp": false]
+                self.queue.async {
+                    self.sendJSON(status: "200 OK", payload: result, on: connection)
                 }
             }
             return

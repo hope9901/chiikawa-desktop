@@ -52,6 +52,43 @@ rsync -a \
   --exclude='*.mp4' \
   "$PROJECT_DIR/assets/" "$APP_BUNDLE/Contents/Resources/assets/"
 
+ICON_PLIST_ENTRY=""
+if [ -f "$PROJECT_DIR/assets/app-icon.png" ]; then
+  ICONSET_DIR="$BUILD_DIR/AppIcon.iconset"
+  mkdir -p "$ICONSET_DIR"
+  for sz in 16 32 128 256 512; do
+    sips -z $sz $sz "$PROJECT_DIR/assets/app-icon.png" --out "$ICONSET_DIR/icon_${sz}x${sz}.png" >/dev/null
+    sz2=$((sz * 2))
+    sips -z $sz2 $sz2 "$PROJECT_DIR/assets/app-icon.png" --out "$ICONSET_DIR/icon_${sz}x${sz}@2x.png" >/dev/null
+  done
+  if iconutil -c icns "$ICONSET_DIR" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns" 2>/dev/null; then
+    ICON_PLIST_ENTRY=$'    <key>CFBundleIconFile</key>\n    <string>AppIcon</string>'
+  elif python3 - "$ICONSET_DIR" "$APP_BUNDLE/Contents/Resources/AppIcon.icns" <<'PY'
+import struct, sys
+from pathlib import Path
+
+iconset = Path(sys.argv[1])
+out_icns = Path(sys.argv[2])
+chunks = [
+    (b"icp4", iconset / "icon_16x16.png"),
+    (b"icp5", iconset / "icon_32x32.png"),
+    (b"ic11", iconset / "icon_16x16@2x.png"),
+    (b"ic12", iconset / "icon_32x32@2x.png"),
+    (b"ic07", iconset / "icon_128x128.png"),
+    (b"ic13", iconset / "icon_128x128@2x.png"),
+    (b"ic08", iconset / "icon_256x256.png"),
+    (b"ic14", iconset / "icon_256x256@2x.png"),
+    (b"ic09", iconset / "icon_512x512.png"),
+    (b"ic10", iconset / "icon_512x512@2x.png"),
+]
+body = b"".join(tag + struct.pack(">I", 8 + len(p.read_bytes())) + p.read_bytes() for tag, p in chunks)
+out_icns.write_bytes(b"icns" + struct.pack(">I", 8 + len(body)) + body)
+PY
+  then
+    ICON_PLIST_ENTRY=$'    <key>CFBundleIconFile</key>\n    <string>AppIcon</string>'
+  fi
+fi
+
 cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -65,6 +102,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
     <string>ChiikawaDesktop</string>
     <key>CFBundleDisplayName</key>
     <string>ChiikawaDesktop</string>
+$ICON_PLIST_ENTRY
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

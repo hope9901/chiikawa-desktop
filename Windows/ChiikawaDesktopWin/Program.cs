@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
@@ -27,9 +30,17 @@ public static class Program
         });
 
         using var singleInstanceMutex = new Mutex(initiallyOwned: false, name: SingleInstanceMutexName);
-        if (!TryAcquire(singleInstanceMutex, TimeSpan.Zero) && !HandleAlreadyRunning(singleInstanceMutex))
+        if (!TryAcquire(singleInstanceMutex, TimeSpan.Zero))
         {
-            return;
+            if (TryWakeRestingInstance())
+            {
+                DiagnosticsLog.Write("Already running", new[] { "Woke up resting instance (spawned default startup characters)." });
+                return;
+            }
+            if (!HandleAlreadyRunning(singleInstanceMutex))
+            {
+                return;
+            }
         }
 
         try
@@ -73,6 +84,26 @@ public static class Program
         {
             // Previous owner was killed/crashed; we own it now.
             return true;
+        }
+    }
+
+    private static bool TryWakeRestingInstance()
+    {
+        try
+        {
+            using var handler = new HttpClientHandler { UseProxy = false };
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(800) };
+            using var content = new StringContent("{}", Encoding.UTF8, "application/json");
+            var response = client.PostAsync("http://127.0.0.1:47621/app/wake", content).GetAwaiter().GetResult();
+            if (!response.IsSuccessStatusCode) return false;
+
+            string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.TryGetProperty("wokeUp", out var wokeProp) && wokeProp.ValueKind == JsonValueKind.True;
+        }
+        catch
+        {
+            return false;
         }
     }
 

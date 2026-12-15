@@ -88,6 +88,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
             onStatus: { [weak self] in
                 guard let self else { return ["ok": false] }
                 return self.overlayView.agentStatusSnapshot()
+            },
+            onWake: { [weak self] in
+                guard let self else { return ["ok": false, "wokeUp": false] }
+                return self.overlayView.wakeIfResting()
             }
         )
         server.start()

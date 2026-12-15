@@ -26,17 +26,20 @@ public sealed class AgentBridgeServer : IDisposable
     private readonly int _port;
     private readonly Func<EventPayload, Dictionary<string, object?>> _onEvent;
     private readonly Func<Dictionary<string, object?>> _onStatus;
+    private readonly Func<Dictionary<string, object?>>? _onWake;
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
 
     public AgentBridgeServer(
         int port,
         Func<EventPayload, Dictionary<string, object?>> onEvent,
-        Func<Dictionary<string, object?>> onStatus)
+        Func<Dictionary<string, object?>> onStatus,
+        Func<Dictionary<string, object?>>? onWake = null)
     {
         _port = port;
         _onEvent = onEvent;
         _onStatus = onStatus;
+        _onWake = onWake;
     }
 
     public void Start()
@@ -156,6 +159,15 @@ public sealed class AgentBridgeServer : IDisposable
                 if (method == "GET" && path == "/status")
                 {
                     await SendJsonAsync(stream, "200 OK", _onStatus());
+                    return;
+                }
+
+                if (method == "POST" && path == "/app/wake")
+                {
+                    var wakeResult = _onWake != null
+                        ? _onWake()
+                        : new Dictionary<string, object?> { ["ok"] = true, ["wokeUp"] = false };
+                    await SendJsonAsync(stream, "200 OK", wakeResult);
                     return;
                 }
 

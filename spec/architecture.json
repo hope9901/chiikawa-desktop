@@ -57,7 +57,7 @@
       }
     },
     "SystemTrayController": {
-      "role": "Provides a menu bar / system tray icon AND right-click context menu on characters to toggle each of the 4 unique characters between Summoned (active on desktop) and Resting (removed), configure default startup characters (multi-select) and default startup scale, adjust character scale continuously via an interactive 5-tier NSSlider, toggle wandering, toggle auto-start on OS login (Launch at Login), or quit.",
+      "role": "Provides a menu bar / system tray icon (using custom assets/app-icon.ico on Windows) AND right-click context menu on characters to toggle each of the 4 unique characters between Summoned (active on desktop) and Resting (removed), configure default startup characters (multi-select) and default startup scale, adjust character scale continuously via an interactive 5-tier NSSlider, toggle wandering, toggle auto-start on OS login (Launch at Login), or quit. On Windows, when all characters are resting (0 active), displays a floating bottom-right MiniDock restore button and tray balloon tip so users can always re-summon characters.",
       "menuActions": [
         { "id": "toggle_character_hachiware", "label": "하치와레 (Hachiware) 소환 / 휴식" },
         { "id": "toggle_character_chiikawa", "label": "치이카와 (Chiikawa) 소환 / 휴식" },
@@ -73,8 +73,8 @@
         { "id": "quit_app", "label": "종료 (Quit)" }
       ],
       "platformMappings": {
-        "macOS": "NSStatusBar + NSMenu + UserDefaults + LaunchAgent plist (~/Library/LaunchAgents/com.chiikawa.desktop.plist)",
-        "windows": "System.Windows.Forms.NotifyIcon + WPF ContextMenu + JSON Preferences + Registry (HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run)"
+        "macOS": "NSStatusBar + NSMenu + UserDefaults + LaunchAgent plist (~/Library/LaunchAgents/com.chiikawa.desktop.plist) + AppIcon.icns",
+        "windows": "System.Windows.Forms.NotifyIcon (custom assets/app-icon.ico) + WPF ContextMenu + 0-character MiniDock + EXE wake via /app/wake + JSON Preferences + Registry (HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run)"
       }
     }
   },
@@ -127,7 +127,7 @@
     {
       "name": "AgentBridgeServer",
       "file": "AgentBridgeServer",
-      "responsibility": "Lightweight localhost-only HTTP server (127.0.0.1:47621) receiving AI tool lifecycle events (working, complete, wait, limit, clear) from Claude Code hooks, Antigravity hooks, Codex/ChatGPT hooks/extension, or the Chiikawa MCP server and routing them to the mapped character."
+      "responsibility": "Lightweight localhost-only HTTP server (127.0.0.1:47621) receiving AI tool lifecycle events (working, complete, wait, limit, clear) from Claude Code hooks, Antigravity hooks, Codex/ChatGPT hooks/extension, or the Chiikawa MCP server and routing them to the mapped character, plus POST /app/wake to re-summon default characters when re-launching a resting Windows instance."
     }
   ],
   "dataModels": {

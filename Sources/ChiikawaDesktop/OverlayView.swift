@@ -316,6 +316,30 @@ public final class OverlayView: NSView {
         ]
     }
 
+    public func wakeIfResting() -> [String: Any] {
+        guard characters.isEmpty else {
+            return [
+                "ok": true,
+                "wokeUp": false,
+                "activeCount": characters.count
+            ]
+        }
+        let fallbackChars = specBundle.physicsAndWorld.populationLimits.initialSpawnCharacters
+        for id in UserPreferencesStore.shared.defaultStartupCharacters(fallback: fallbackChars) {
+            _ = spawnCharacter(id: id)
+        }
+        if characters.isEmpty {
+            let fallbackID = specBundle.characterFSM.defaultCharacters.first?.id ?? "hachiware"
+            _ = spawnCharacter(id: fallbackID)
+        }
+        delegate?.overlayViewDidChangeActiveCharacters()
+        return [
+            "ok": true,
+            "wokeUp": !characters.isEmpty,
+            "activeCount": characters.count
+        ]
+    }
+
     // MARK: - Low-Resource Tick & Dirty-Rect Invalidation
 
     public var recommendedTimerInterval: TimeInterval {
