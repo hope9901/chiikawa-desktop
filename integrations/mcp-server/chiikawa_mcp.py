@@ -92,7 +92,18 @@ def send_response(msg: dict) -> None:
     sys.stdout.flush()
 
 
-def handle_tool_call(name: str, args: dict) -> dict:
+def client_default_tool(params: dict) -> str:
+    # Match the Codex hook's canonical key unless the operator chose a mapping.
+    info = params.get("clientInfo") or {}
+    name = str(info.get("name", "")).strip().lower().replace("_", "-")
+    if "CHIIKAWA_DEFAULT_TOOL" not in os.environ and (
+        name == "codex" or name.startswith("codex-") or name == "openai codex"
+    ):
+        return "chatgpt"
+    return DEFAULT_TOOL
+
+
+def handle_tool_call(name: str, args: dict, default_tool: str = DEFAULT_TOOL) -> dict:
     if name == "chiikawa_status":
         return http_json("GET", "/status")
 
@@ -107,7 +118,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
         return {"ok": False, "error": f"Unknown tool: {name}"}
 
     payload = {
-        "tool": args.get("tool") or DEFAULT_TOOL,
+        "tool": args.get("tool") or default_tool,
         "state": state,
         # No "message": the speech bubble only shows each character's fixed lines from
         # spec/character_fsm.json, so free-form model text can never overflow it.
@@ -117,6 +128,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
 
 
 def main() -> None:
+    default_tool = DEFAULT_TOOL
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
@@ -133,8 +145,9 @@ def main() -> None:
             continue
 
         if method == "initialize":
+            default_tool = client_default_tool(req.get("params") or {})
             # Notify ChiikawaDesktop that an MCP AI client connected (auto-mutes songs by default)
-            http_json("POST", "/agent/event", {"tool": DEFAULT_TOOL, "state": "connect"})
+            http_json("POST", "/agent/event", {"tool": default_tool, "state": "connect"})
             send_response({
                 "jsonrpc": "2.0",
                 "id": req_id,
@@ -154,7 +167,7 @@ def main() -> None:
             params = req.get("params") or {}
             tool_name = params.get("name", "")
             tool_args = params.get("arguments") or {}
-            res = handle_tool_call(tool_name, tool_args)
+            res = handle_tool_call(tool_name, tool_args, default_tool)
             send_response({
                 "jsonrpc": "2.0",
                 "id": req_id,
