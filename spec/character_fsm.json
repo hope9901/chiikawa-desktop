@@ -72,15 +72,15 @@
       "canRestDuringClimb": true,
       "tumbleDurationSeconds": 0.6,
       "tumbleFPS": 12.0,
-      "catchphrases": ["(*^▽^*)", "(｡･ω･｡)", "(´▽`ʃ♡ƪ)", "(๑˃̵ᴗ˂̵)و"],
+      "catchphrases": ["(*^▽^*)", "(｡･ω･｡)", "₍๐•ᴗ•๐₎", "(๑˃̵ᴗ˂̵)و"],
       "stateSpeeches": {
         "JUMP_STEP": "٩(ˊᗜˋ*)و",
         "CLIMB_WALL": "(ง •̀_•́)ง",
-        "CLIMB_TOP": "ヽ(✿ﾟ▽ﾟ)ノ",
+        "CLIMB_TOP": "(*,,ÒㅅÓ,,)و",
         "CLIMB_REST": "(；´д｀)ゞ",
         "DRAGGED_STRUGGLE": "(つ﹏<。)",
         "FALL_FROM_GRAB": "(⊙_⊙;)",
-        "TUMBLE": "(✖╭╮✖)",
+        "TUMBLE": "(˃̣̣̣̣̣̣བ˂̣̣̣̣̣̣)",
         "SONG_BUSY": ""
       }
     },
@@ -137,7 +137,7 @@
         "DRAGGED_STRUGGLE": "으아아앙!! 놔줘~!! 💦",
         "FALL_FROM_GRAB": "와아아앗~!!",
         "TUMBLE": "철푸덕..! @~@",
-        "SONG_BUSY": "친구가 노래하고 있어! 🎵"
+        "SONG_BUSY": ""
       }
     }
   ],
