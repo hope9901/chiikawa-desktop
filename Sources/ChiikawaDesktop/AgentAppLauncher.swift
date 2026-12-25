@@ -103,19 +103,30 @@ public enum AgentAppLauncher {
     }
 
     private static func openClaudeCode() {
-        // 1. If a regular terminal or Claude/IDE app is already running, reopen/focus it
+        // 1. The Claude desktop app always wins when it is installed. A terminal that merely
+        //    happens to be running says nothing about Claude, so it must not be checked first.
+        if launchOrReopenApp(
+            bundleIDs: ["com.anthropic.claudefordesktop"],
+            fallbackPaths: [
+                "/Applications/Claude.app",
+                "\(NSHomeDirectory())/Applications/Claude.app"
+            ]
+        ) {
+            return
+        }
+
+        // 2. No Claude app (CLI-only Mac): focus the terminal / IDE that is already running
         let ws = NSWorkspace.shared
-        let preferredBundleIDs = [
+        let cliHostBundleIDs = [
             "com.googlecode.iterm2",
             "dev.warp.warp-stable",
             "com.mitchellh.ghostty",
             "com.github.wez.wezterm",
             "com.apple.Terminal",
-            "com.anthropic.claudefordesktop",
             "com.todesktop.230313mzl4w4u92", // Cursor
             "com.microsoft.VSCode"
         ]
-        for bid in preferredBundleIDs {
+        for bid in cliHostBundleIDs {
             if let running = ws.runningApplications.first(where: {
                 $0.activationPolicy == .regular &&
                 ($0.bundleIdentifier?.caseInsensitiveCompare(bid) == .orderedSame)
@@ -126,17 +137,6 @@ public enum AgentAppLauncher {
                 ws.openApplication(at: appURL, configuration: cfg, completionHandler: nil)
                 return
             }
-        }
-
-        // 2. If Claude desktop app is installed, launch it
-        if launchOrReopenApp(
-            bundleIDs: ["com.anthropic.claudefordesktop"],
-            fallbackPaths: [
-                "/Applications/Claude.app",
-                "\(NSHomeDirectory())/Applications/Claude.app"
-            ]
-        ) {
-            return
         }
 
         // 3. Otherwise open Terminal with a fresh `claude` prompt

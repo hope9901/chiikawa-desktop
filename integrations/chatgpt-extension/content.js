@@ -20,13 +20,36 @@
     if (document.querySelector('button[data-testid="stop-button"]')) return true;
     const buttons = document.querySelectorAll("button[aria-label]");
     for (const btn of buttons) {
-      const label = (btn.getAttribute("aria-label") || "").toLowerCase();
+      const label = (btn.getAttribute("aria-label") || "").trim().toLowerCase();
       if (
+        label === "stop" ||
+        label === "중지" ||
         label.includes("stop generating") ||
         label.includes("stop streaming") ||
+        label.includes("stop response") ||
         label.includes("생성 중지") ||
-        label.includes("스트리밍 중지")
+        label.includes("스트리밍 중지") ||
+        label.includes("응답 중지") ||
+        label.includes("생성 취소") ||
+        label.includes("이미지 생성 중지")
       ) {
+        return true;
+      }
+    }
+    const statusNodes = document.querySelectorAll('[role="status"], [data-testid*="image"], [class*="shimmer"], [class*="progress"]');
+    const progressPatterns = [
+      "creating image",
+      "generating image",
+      "getting started",
+      "이미지 생성 중",
+      "이미지를 생성하는 중",
+      "이미지를 만드는 중"
+    ];
+    for (const node of statusNodes) {
+      const text = (node.textContent || "").trim();
+      if (!text || text.length > 48) continue;
+      const lower = text.toLowerCase();
+      if (progressPatterns.some((p) => lower === p || lower.startsWith(p))) {
         return true;
       }
     }

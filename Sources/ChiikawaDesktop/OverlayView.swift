@@ -312,7 +312,8 @@ public final class OverlayView: NSView {
             "agentConnected": isAgentConnected,
             "songFeatureEnabled": isSongFeatureEnabled,
             "activeCharacters": activeList,
-            "toolCharacterMapping": effectiveMapping
+            "toolCharacterMapping": effectiveMapping,
+            "chatGPTDesktopWatcher": ChatGPTDesktopWatcher.shared.statusSnapshot()
         ]
     }
 
@@ -717,6 +718,29 @@ public final class OverlayView: NSView {
         codexItem.target = self
         submenu.addItem(codexItem)
 
+        let watcherEnabled = UserPreferencesStore.shared.isChatGPTDesktopWatcherEnabled
+        let axTrusted = AXIsProcessTrusted()
+        let watcherTitle: String
+        let watcherState: NSControl.StateValue
+        if !watcherEnabled {
+            watcherTitle = "ChatGPT 앱 감시 (이미지/채팅): 꺼짐"
+            watcherState = .off
+        } else if axTrusted {
+            watcherTitle = "ChatGPT 앱 감시 (이미지/채팅): 켜짐"
+            watcherState = .on
+        } else {
+            watcherTitle = "ChatGPT 앱 감시 (접근성 권한 필요)"
+            watcherState = .mixed
+        }
+        let watcherItem = NSMenuItem(
+            title: watcherTitle,
+            action: #selector(contextToggleChatGPTDesktopWatcher),
+            keyEquivalent: ""
+        )
+        watcherItem.state = watcherState
+        watcherItem.target = self
+        submenu.addItem(watcherItem)
+
         submenu.addItem(.separator())
 
         let gptItem = NSMenuItem(
@@ -744,6 +768,26 @@ public final class OverlayView: NSView {
 
     @objc private func contextToggleCodexHooks() {
         AgentIntegrationInstaller.shared.toggleCodexHooks()
+        delegate?.overlayViewDidChangeActiveCharacters()
+    }
+
+    @objc private func contextToggleChatGPTDesktopWatcher() {
+        let enabled = UserPreferencesStore.shared.isChatGPTDesktopWatcherEnabled
+        let trusted = AXIsProcessTrusted()
+        if enabled && !trusted {
+            ChatGPTDesktopWatcher.shared.requestAccessibilityPermissionIfNeeded(promptUser: true)
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                NSWorkspace.shared.open(url)
+            }
+            delegate?.overlayViewDidChangeActiveCharacters()
+            return
+        }
+
+        let next = !enabled
+        UserPreferencesStore.shared.setChatGPTDesktopWatcherEnabled(next)
+        if next && !trusted {
+            ChatGPTDesktopWatcher.shared.requestAccessibilityPermissionIfNeeded(promptUser: true)
+        }
         delegate?.overlayViewDidChangeActiveCharacters()
     }
 

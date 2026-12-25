@@ -8,6 +8,8 @@ public final class UserPreferencesStore {
     private let startupCharactersKey = "ChiikawaDesktop.DefaultStartupCharacters"
     private let startupScaleKey = "ChiikawaDesktop.DefaultStartupScale"
     private let toolCharacterMapKey = "ChiikawaDesktop.AgentToolCharacterMap"
+    private let chatGPTDesktopWatcherEnabledKey = "ChiikawaDesktop.ChatGPTDesktopWatcherEnabled"
+    private let askedAXForChatGPTKey = "ChiikawaDesktop.AskedAXForChatGPTWatcher"
 
     private init() {}
 
@@ -122,5 +124,26 @@ public final class UserPreferencesStore {
             }
         }
         return nil
+    }
+
+    // MARK: - ChatGPT Desktop Accessibility Watcher
+
+    public var isChatGPTDesktopWatcherEnabled: Bool {
+        if UserDefaults.standard.object(forKey: chatGPTDesktopWatcherEnabledKey) == nil {
+            return true
+        }
+        return UserDefaults.standard.bool(forKey: chatGPTDesktopWatcherEnabledKey)
+    }
+
+    public func setChatGPTDesktopWatcherEnabled(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: chatGPTDesktopWatcherEnabledKey)
+    }
+
+    public var hasAskedAXForChatGPT: Bool {
+        return UserDefaults.standard.bool(forKey: askedAXForChatGPTKey)
+    }
+
+    public func markAskedAXForChatGPT() {
+        UserDefaults.standard.set(true, forKey: askedAXForChatGPTKey)
     }
 }

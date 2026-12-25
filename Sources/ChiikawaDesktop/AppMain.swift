@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 
 @main
 public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDelegate {
@@ -62,6 +63,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
 
         setupAgentBridgeServer()
         AgentIntegrationInstaller.shared.autoConfigureOnStartup()
+        setupChatGPTDesktopWatcher()
         setupStatusBarMenu()
         setupWorkspaceObservers()
 
@@ -69,7 +71,34 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        ChatGPTDesktopWatcher.shared.stop()
         agentBridgeServer?.stop()
+    }
+
+    private func setupChatGPTDesktopWatcher() {
+        if UserPreferencesStore.shared.isChatGPTDesktopWatcherEnabled,
+           !AXIsProcessTrusted(),
+           !UserPreferencesStore.shared.hasAskedAXForChatGPT {
+            UserPreferencesStore.shared.markAskedAXForChatGPT()
+            ChatGPTDesktopWatcher.shared.requestAccessibilityPermissionIfNeeded(promptUser: true)
+        }
+
+        ChatGPTDesktopWatcher.shared.start(
+            shouldWatch: { [weak self] in
+                guard let self else { return false }
+                guard UserPreferencesStore.shared.isChatGPTDesktopWatcherEnabled else { return false }
+                return self.overlayView.resolveCharacterID(forTool: "chatgpt", explicitCharacter: nil) != nil
+            },
+            onStateEvent: { [weak self] state in
+                guard let self else { return }
+                _ = self.overlayView.handleAgentEvent(
+                    tool: "chatgpt",
+                    state: state,
+                    message: nil,
+                    explicitCharacter: nil
+                )
+            }
+        )
     }
 
     private func setupAgentBridgeServer() {
@@ -292,6 +321,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
                 queue: .main
             ) { [weak self] _ in
                 self?.isPausedForSleep = true
+                ChatGPTDesktopWatcher.shared.setPaused(true)
                 self?.simulationTimer?.invalidate()
                 self?.simulationTimer = nil
             }
@@ -303,6 +333,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
             ) { [weak self] _ in
                 guard let self else { return }
                 self.isPausedForSleep = false
+                ChatGPTDesktopWatcher.shared.setPaused(false)
                 self.scheduleAdaptiveTimer(interval: self.overlayView.recommendedTimerInterval)
             }
         }
