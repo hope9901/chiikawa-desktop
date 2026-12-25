@@ -10,7 +10,11 @@ if ($Installer -eq "exe") {
   Invoke-WebRequest "https://claude.ai/api/desktop/win32/x64/msix/latest/redirect" -OutFile $f
   Add-AppxPackage $f
 }
-$app = (New-Object -ComObject Shell.Application).NameSpace("shell:AppsFolder").Items() | Where-Object { $_.Name -eq "Claude" } | Select-Object -First 1
+# The Start menu list is refreshed a little after the installer finishes.
+for ($i = 0; $i -lt 60 -and -not $app; $i++) {
+  $app = (New-Object -ComObject Shell.Application).NameSpace("shell:AppsFolder").Items() | Where-Object { $_.Name -eq "Claude" } | Select-Object -First 1
+  if (-not $app) { Start-Sleep 1 }
+}
 if (-not $app) { throw "Claude is not installed" }
 Write-Host "Installed ($Installer): $($app.Path)"
 
@@ -43,4 +47,13 @@ Click "window open" $new $true
 ToTray
 if ($OldLauncher) { Click "in tray, BEFORE the fix" "$PWD\probe-old\Probe.exe" $false; ToTray }
 Click "in tray" $new $true
+if ($Installer -eq "exe") {
+  # While Claude updates itself its Start menu entry can be missing for a moment.
+  ToTray
+  $links = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:ProgramData\Microsoft\Windows\Start Menu" -Recurse -Filter "Claude.lnk"
+  $links | Remove-Item
+  $gone = WaitFor { -not ((New-Object -ComObject Shell.Application).NameSpace("shell:AppsFolder").Items() | Where-Object { $_.Name -eq "Claude" }) } 60
+  Write-Host "Start menu entry removed: $gone"
+  Click "in tray, no Start menu entry" $new $true
+}
 if ($failed) { exit 1 }

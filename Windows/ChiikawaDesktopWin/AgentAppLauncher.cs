@@ -100,7 +100,12 @@ public static class AgentAppLauncher
         {
             if (Focus(p)) return "focused Claude app window";
         }
-        if (!terminalSession && LaunchInstalledApp("Claude")) return "opened installed Claude app";
+        if (!terminalSession || desktop.Count > 0)
+        {
+            if (LaunchInstalledApp("Claude")) return "opened installed Claude app";
+            // The Start menu entry can be missing for a moment while Claude updates itself.
+            if (desktop.Any(RestartExecutable)) return "reopened running Claude app";
+        }
 
         // 3. No desktop app: a terminal or IDE that is already open, then a new prompt.
         foreach (var name in TerminalAndIdeNames)
@@ -128,6 +133,20 @@ public static class AgentAppLauncher
             return File.Exists(Path.Combine(dir, "resources", "app.asar"))
                 || dir.Contains(@"\AnthropicClaude\", StringComparison.OrdinalIgnoreCase)
                 || dir.Contains(@"\WindowsApps\Claude_", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// Starting a second copy of a running Electron app makes the first one show its window.
+    private static bool RestartExecutable(Process p)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(p.MainModule!.FileName) { UseShellExecute = true });
+            return true;
         }
         catch
         {
