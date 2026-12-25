@@ -1,3 +1,4 @@
+// Test helper (loaded by PowerShell): lists top-level windows.
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
 public static class W {
   delegate bool P(IntPtr h, IntPtr l);

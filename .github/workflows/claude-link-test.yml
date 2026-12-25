@@ -1,0 +1,51 @@
+name: Claude link test
+
+# Checks the character <-> Claude link against the newest real Claude releases.
+# Separate from the release build, because it depends on Anthropic's downloads.
+# Run it by hand after a Claude update.
+on:
+  push:
+    branches: [v2, claude/exciting-bell-twnva3]
+    paths:
+      - "Windows/ChiikawaDesktopWin/Agent*.cs"
+      - "Windows/ClaudeLinkTest/**"
+      - "integrations/claude-code/**"
+      - ".github/workflows/claude-link-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  click:
+    name: Click opens Claude (${{ matrix.installer }})
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        installer: [exe, msix]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build probes (this commit, and v2.0.0 before the fix)
+        shell: pwsh
+        run: |
+          dotnet build Windows/ClaudeLinkTest/Probe.csproj -c Release -o probe-new
+          if ($LASTEXITCODE) { exit 1 }
+          git show 5b03690:Windows/ChiikawaDesktopWin/AgentAppLauncher.cs | Set-Content "$env:RUNNER_TEMP\OldLauncher.cs"
+          dotnet build Windows/ClaudeLinkTest/Probe.csproj -c Release -o probe-old "-p:LauncherSource=$env:RUNNER_TEMP\OldLauncher.cs"
+          if ($LASTEXITCODE) { exit 1 }
+      - shell: pwsh
+        run: ./Windows/ClaudeLinkTest/test-desktop.ps1 -Installer ${{ matrix.installer }} -OldLauncher yes
+
+  hooks:
+    name: Claude Code events reach the character
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install -g @anthropic-ai/claude-code@latest
+      - shell: pwsh
+        run: ./Windows/ClaudeLinkTest/test-hooks.ps1

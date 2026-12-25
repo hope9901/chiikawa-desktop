@@ -162,6 +162,7 @@ public sealed class AgentIntegrationInstaller
         string hookScript = Path.Combine(IntegrationsRoot, relativeScriptPath);
         if (!File.Exists(hookScript)) return;
 
+        if (IsUnreadable(configPath)) return;
         var root = LoadJsonObject(configPath) ?? new JsonObject();
         var hooks = root["hooks"] as JsonObject ?? new JsonObject();
         StripCommandHooks(hooks, marker);
@@ -251,6 +252,7 @@ public sealed class AgentIntegrationInstaller
         string hookScript = Path.Combine(IntegrationsRoot, "antigravity", "hook.ps1");
         if (!File.Exists(hookScript)) return;
 
+        if (IsUnreadable(AntigravityHooksPath)) return;
         var root = LoadJsonObject(AntigravityHooksPath) ?? new JsonObject();
         root[AntigravityHookKey] = new JsonObject
         {
@@ -337,6 +339,23 @@ public sealed class AgentIntegrationInstaller
             }
             catch { }
         }
+    }
+
+    /// True when the user's file has content we cannot parse (a typo, comments, or a file
+    /// another program is writing). Installing hooks then would replace every setting in it.
+    private static bool IsUnreadable(string path)
+    {
+        try
+        {
+            if (!File.Exists(path) || string.IsNullOrWhiteSpace(File.ReadAllText(path))) return false;
+        }
+        catch
+        {
+            // Locked or access denied: also do not touch it.
+        }
+        if (LoadJsonObject(path) != null) return false;
+        DiagnosticsLog.Write("AgentInstaller", new[] { $"Not connected: {path} is not valid JSON. The file was left unchanged." });
+        return true;
     }
 
     private static JsonObject? LoadJsonObject(string path)

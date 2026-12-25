@@ -157,6 +157,7 @@ public final class AgentIntegrationInstaller {
         let hookScript = integrationsRootURL.appendingPathComponent(relativeScriptPath).path
         guard FileManager.default.fileExists(atPath: hookScript) else { return }
 
+        if isUnreadable(configURL) { return }
         var root = loadJSONDict(at: configURL) ?? [:]
         var hooks = (root["hooks"] as? [String: Any]) ?? [:]
         stripCommandHooks(from: &hooks, marker: marker)
@@ -227,6 +228,7 @@ public final class AgentIntegrationInstaller {
         let hookScript = integrationsRootURL.appendingPathComponent("antigravity/hook.py").path
         guard FileManager.default.fileExists(atPath: hookScript) else { return }
 
+        if isUnreadable(antigravityHooksURL) { return }
         var root = loadJSONDict(at: antigravityHooksURL) ?? [:]
         let py = resolvePython3()
         root[antigravityHookKey] = [
@@ -269,6 +271,17 @@ public final class AgentIntegrationInstaller {
             return c
         }
         return "python3"
+    }
+
+    /// True when the user's file has content we cannot parse (a typo, comments, or a file
+    /// another program is writing). Installing hooks then would replace every setting in it.
+    private func isUnreadable(_ url: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        if let text = try? String(contentsOf: url, encoding: .utf8),
+           text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+        if loadJSONDict(at: url) != nil { return false }
+        NSLog("ChiikawaDesktop: not connected, %@ is not valid JSON and was left unchanged", url.path)
+        return true
     }
 
     private func loadJSONDict(at url: URL) -> [String: Any]? {
