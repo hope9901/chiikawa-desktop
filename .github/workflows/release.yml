@@ -288,6 +288,8 @@ jobs:
 
   publish-release:
     needs: [windows-exe, macos-app]
+    # Work branches build and test only; public release files change from main / v2.
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v2'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
