@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the app's real AgentAppLauncher, as a character click does. Not shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <LauncherSource Condition="'$(LauncherSource)' == ''">..\ChiikawaDesktopWin\AgentAppLauncher.cs</LauncherSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Probe.cs" />
+    <Compile Include="$(LauncherSource)" />
+    <Compile Include="..\ChiikawaDesktopWin\UserPreferencesStore.cs" />
+  </ItemGroup>
+</Project>

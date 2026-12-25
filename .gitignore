@@ -22,3 +22,5 @@ Windows/ChiikawaDesktopWin/obj/
 # Local-only speech bubble editing table & sync helper (never uploaded to GitHub)
 local_speech_table.md
 local_apply_speech.py
+Windows/ClaudeLinkTest/bin/
+Windows/ClaudeLinkTest/obj/
