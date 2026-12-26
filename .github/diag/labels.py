@@ -20,17 +20,20 @@ for base in (res,"asar"):
           v=v if isinstance(v,str) else (v.get("defaultMessage") or v.get("message") if isinstance(v,dict) else None)
           if isinstance(v,str): tr[f[:2]][k]=v; n+=1
         print("i18n",os.path.relpath(p,base),n)
-pat=re.compile(r"^(stop|interrupt|pause|cancel)\b.{0,28}$",re.I)
-print("== short en strings about stopping, with ko")
-for k,v in sorted(tr["en"].items(),key=lambda x:x[1].lower()):
-  if pat.match(v): print(repr(v),"|",repr(tr["ko"].get(k)))
-print("== aria-label uses in JS (",len(js),"files )")
-seen=set()
+
+by={}
 for p in js:
-  s=open(p,encoding="utf-8",errors="ignore").read()
-  for m in re.finditer(r'.{0,140}(?:aria-label|ariaLabel|label)"?:.{0,60}?defaultMessage:"((?:Stop|Interrupt)[^"]{0,30})".{0,120}',s):
-    t=(m.group(1)); c=m.group(0)
-    if (t,c[:60]) in seen: continue
-    seen.add((t,c[:60])); print("-",t,"::",c[:330].replace("\n"," "))
-  for m in re.finditer(r'data-testid"?:\s*"([^"]*(?:stop|interrupt)[^"]*)"',s): 
-    if m.group(1) not in seen: seen.add(m.group(1)); print("testid",m.group(1))
+  t=open(p,encoding="utf-8",errors="ignore").read()
+  for m in re.finditer(r'defaultMessage:"((?:[^"\\]|\\.){1,60})",id:"([^"]+)"',t): by.setdefault(m.group(2),(m.group(1),set()))[1].add(os.path.relpath(p,res)[-60:])
+print("messages in JS:",len(by))
+for k,(v,f) in sorted(by.items(),key=lambda x:x[1][0]):
+  if re.search(r"\b(stop|interrupt|working|thinking|responding|generating)\b",v,re.I) and len(v)<44: print(repr(v),"|",repr(tr["ko"].get(k)),"|",sorted(f)[0])
+print("== raw hits")
+for w in ("Stop response","stop-button","Stop Claude","Interrupt","epitaxy","ccd-stop","chat-stop"):
+  n=0
+  for p in js:
+    t=open(p,encoding="utf-8",errors="ignore").read()
+    for m in re.finditer(re.escape(w),t):
+      n+=1
+      if n<=3: print(w,"::",os.path.basename(p),t[max(0,m.start()-110):m.end()+90].replace("\n"," "))
+  print(w,"total",n)

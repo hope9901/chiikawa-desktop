@@ -11,7 +11,27 @@ jobs:
       - uses: actions/checkout@v4
       - run: brew install --cask claude
       - run: python3 .github/diag/labels.py /Applications/Claude.app | cut -c1-420
-      - name: Accessibility available on this runner?
-        run: |
-          open -a Claude; sleep 12
+  ax:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: brew install --cask claude
+      - run: |
+          open /Applications/Claude.app; sleep 15
           osascript -e 'tell application "System Events" to tell process "Claude" to get {role, name} of every window' || true
+          cat > ax.swift <<'S'
+          import AppKit
+          print("trusted", AXIsProcessTrusted())
+          for a in NSWorkspace.shared.runningApplications where a.bundleIdentifier == "com.anthropic.claudefordesktop" {
+            let e = AXUIElementCreateApplication(a.processIdentifier)
+            print("manual", AXUIElementSetAttributeValue(e, "AXManualAccessibility" as CFString, kCFBooleanTrue).rawValue); sleep(3)
+            func v(_ x: AXUIElement, _ k: String) -> CFTypeRef? { var r: CFTypeRef?; AXUIElementCopyAttributeValue(x, k as CFString, &r); return r }
+            var n = 0, maxDepth = 0
+            func walk(_ x: AXUIElement, _ d: Int) { n += 1; maxDepth = max(maxDepth, d); let r = v(x, "AXRole") as? String ?? "?"
+              if r == "AXButton" || r == "AXWebArea" { print(d, n, r, v(x, "AXDescription") ?? "" as CFTypeRef, v(x, "AXTitle") ?? "" as CFTypeRef) }
+              for c in (v(x, "AXChildren") as? [AXUIElement] ?? []) { walk(c, d + 1) } }
+            for w in (v(e, "AXWindows") as? [AXUIElement] ?? []) { walk(w, 0) }
+            print("nodes", n, "depth", maxDepth)
+          }
+          S
+          swiftc ax.swift -o ax && ./ax | head -60
