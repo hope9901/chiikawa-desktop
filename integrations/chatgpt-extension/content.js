@@ -1,4 +1,5 @@
 (() => {
+  const TOOL = location.hostname.endsWith("claude.ai") ? "claude" : "chatgpt";
   let isGenerating = false;
   let lastLimitHash = "";
   let lastHeartbeatAt = 0;
@@ -7,7 +8,7 @@
     try {
       chrome.runtime.sendMessage({
         type: "CHIIKAWA_EVENT",
-        tool: "chatgpt",
+        tool: TOOL,
         state,
         message
       });
@@ -24,6 +25,7 @@
       if (
         label === "stop" ||
         label === "중지" ||
+        (TOOL === "claude" && (label === "interrupt" || label === "중단" || label.includes("응답 중단"))) ||
         label.includes("stop generating") ||
         label.includes("stop streaming") ||
         label.includes("stop response") ||
@@ -35,6 +37,10 @@
       ) {
         return true;
       }
+    }
+    if (TOOL === "claude") {
+      // Session list entries are named "<title>, Claude is working" while a session runs.
+      return !!document.querySelector('[aria-label$=", Claude is working"], [aria-label$=", Claude가 작업 중입니다"]');
     }
     const statusNodes = document.querySelectorAll('[role="status"], [data-testid*="image"], [class*="shimmer"], [class*="progress"]');
     const progressPatterns = [
@@ -88,7 +94,7 @@
     if (limitText && limitText !== lastLimitHash) {
       lastLimitHash = limitText;
       isGenerating = false;
-      sendEvent("limit", "앗.. ChatGPT 사용량 한도에 도달했어..! 🪫");
+      sendEvent("limit", "사용량 한도에 도달했어..! 🪫");
       return;
     }
 
@@ -105,7 +111,7 @@
     }
   }
 
-  // Notify ChiikawaDesktop that ChatGPT tab is connected (auto-mutes songs by default)
+  // Notify ChiikawaDesktop that the tab is connected (auto-mutes songs by default)
   sendEvent("connect");
 
   const observer = new MutationObserver(() => pollState());

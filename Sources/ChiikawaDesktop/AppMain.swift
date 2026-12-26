@@ -63,7 +63,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
 
         setupAgentBridgeServer()
         AgentIntegrationInstaller.shared.autoConfigureOnStartup()
-        setupChatGPTDesktopWatcher()
+        setupDesktopAppWatchers()
         setupStatusBarMenu()
         setupWorkspaceObservers()
 
@@ -71,34 +71,31 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
-        ChatGPTDesktopWatcher.shared.stop()
+        DesktopAppWatcher.all.forEach { $0.stop() }
         agentBridgeServer?.stop()
     }
 
-    private func setupChatGPTDesktopWatcher() {
-        if UserPreferencesStore.shared.isChatGPTDesktopWatcherEnabled,
+    private func setupDesktopAppWatchers() {
+        let prefs = UserPreferencesStore.shared
+        if DesktopAppWatcher.all.contains(where: { prefs.isDesktopWatcherEnabled(tool: $0.tool) }),
            !AXIsProcessTrusted(),
-           !UserPreferencesStore.shared.hasAskedAXForChatGPT {
-            UserPreferencesStore.shared.markAskedAXForChatGPT()
-            ChatGPTDesktopWatcher.shared.requestAccessibilityPermissionIfNeeded(promptUser: true)
+           !prefs.hasAskedAXForChatGPT {
+            prefs.markAskedAXForChatGPT()
+            DesktopAppWatcher.chatGPT.requestAccessibilityPermissionIfNeeded(promptUser: true)
         }
 
-        ChatGPTDesktopWatcher.shared.start(
-            shouldWatch: { [weak self] in
-                guard let self else { return false }
-                guard UserPreferencesStore.shared.isChatGPTDesktopWatcherEnabled else { return false }
-                return self.overlayView.resolveCharacterID(forTool: "chatgpt", explicitCharacter: nil) != nil
-            },
-            onStateEvent: { [weak self] state in
-                guard let self else { return }
-                _ = self.overlayView.handleAgentEvent(
-                    tool: "chatgpt",
-                    state: state,
-                    message: nil,
-                    explicitCharacter: nil
-                )
-            }
-        )
+        for watcher in DesktopAppWatcher.all {
+            let tool = watcher.tool
+            watcher.start(
+                shouldWatch: { [weak self] in
+                    guard let self, prefs.isDesktopWatcherEnabled(tool: tool) else { return false }
+                    return self.overlayView.resolveCharacterID(forTool: tool, explicitCharacter: nil) != nil
+                },
+                onStateEvent: { [weak self] state in
+                    self?.overlayView.handleWatcherEvent(tool: tool, state: state)
+                }
+            )
+        }
     }
 
     private func setupAgentBridgeServer() {
@@ -107,6 +104,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
             port: cfg.port,
             onEvent: { [weak self] payload in
                 guard let self else { return ["ok": false, "error": "App deallocated"] }
+                self.overlayView.noteHookEvent(tool: payload.tool, state: payload.state)
                 return self.overlayView.handleAgentEvent(
                     tool: payload.tool,
                     state: payload.state,
@@ -321,7 +319,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
                 queue: .main
             ) { [weak self] _ in
                 self?.isPausedForSleep = true
-                ChatGPTDesktopWatcher.shared.setPaused(true)
+                DesktopAppWatcher.all.forEach { $0.setPaused(true) }
                 self?.simulationTimer?.invalidate()
                 self?.simulationTimer = nil
             }
@@ -333,7 +331,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, OverlayViewDele
             ) { [weak self] _ in
                 guard let self else { return }
                 self.isPausedForSleep = false
-                ChatGPTDesktopWatcher.shared.setPaused(false)
+                DesktopAppWatcher.all.forEach { $0.setPaused(false) }
                 self.scheduleAdaptiveTimer(interval: self.overlayView.recommendedTimerInterval)
             }
         }

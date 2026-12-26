@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "ChiikawaDesktop ChatGPT Bridge",
-  "version": "1.6.0",
-  "description": "Connects ChatGPT web (chatgpt.com) working, completion, and usage-limit states to ChiikawaDesktop.",
+  "name": "ChiikawaDesktop Web Bridge (ChatGPT, Claude)",
+  "version": "1.7.0",
+  "description": "Connects ChatGPT (chatgpt.com) and Claude (claude.ai) working, completion, and usage-limit states to ChiikawaDesktop.",
   "permissions": [],
   "host_permissions": [
     "http://127.0.0.1:47621/*"
@@ -14,7 +14,8 @@
     {
       "matches": [
         "https://chatgpt.com/*",
-        "https://chat.openai.com/*"
+        "https://chat.openai.com/*",
+        "https://claude.ai/*"
       ],
       "js": [
         "content.js"

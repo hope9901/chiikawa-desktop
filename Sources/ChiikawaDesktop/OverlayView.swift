@@ -214,6 +214,20 @@ public final class OverlayView: NSView {
         return fallback
     }
 
+    /// Claude Code on this Mac reports through hooks, which know more than the screen does
+    /// (for example that it is waiting for approval). While they are talking, the Claude
+    /// window watcher stays quiet; it is there for cloud sessions and chats.
+    public func noteHookEvent(tool: String?, state: String) {
+        guard UserPreferencesStore.canonicalToolKey(tool ?? "") == "claude" else { return }
+        let waiting = ["wait", "waiting", "permission", "input", "work_wait"].contains(state.lowercased())
+        claudeHooksLeadUntil = Date().addingTimeInterval(waiting ? 1800 : 120)
+    }
+
+    public func handleWatcherEvent(tool: String, state: String) {
+        if tool == "claude" && Date() < claudeHooksLeadUntil { return }
+        _ = handleAgentEvent(tool: tool, state: state, message: nil, explicitCharacter: nil)
+    }
+
     public func handleAgentEvent(tool: String?, state: String, message: String?, explicitCharacter: String?) -> [String: Any] {
         markAgentConnected()
         let normalizedState = state.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -313,7 +327,8 @@ public final class OverlayView: NSView {
             "songFeatureEnabled": isSongFeatureEnabled,
             "activeCharacters": activeList,
             "toolCharacterMapping": effectiveMapping,
-            "chatGPTDesktopWatcher": ChatGPTDesktopWatcher.shared.statusSnapshot()
+            "chatGPTDesktopWatcher": DesktopAppWatcher.chatGPT.statusSnapshot(),
+            "claudeDesktopWatcher": DesktopAppWatcher.claude.statusSnapshot()
         ]
     }
 
@@ -479,6 +494,8 @@ public final class OverlayView: NSView {
             AgentAppLauncher.openApp(forTool: linkedTool)
         }
     }
+
+    private var claudeHooksLeadUntil = Date.distantPast
 
     private func configurableToolsList() -> [CharacterFSMSpec.ConfigurableToolSpec] {
         return specBundle.characterFSM.agentIntegration?.configurableTools ?? [
@@ -718,28 +735,31 @@ public final class OverlayView: NSView {
         codexItem.target = self
         submenu.addItem(codexItem)
 
-        let watcherEnabled = UserPreferencesStore.shared.isChatGPTDesktopWatcherEnabled
-        let axTrusted = AXIsProcessTrusted()
-        let watcherTitle: String
-        let watcherState: NSControl.StateValue
-        if !watcherEnabled {
-            watcherTitle = "ChatGPT 앱 감시 (이미지/채팅): 꺼짐"
-            watcherState = .off
-        } else if axTrusted {
-            watcherTitle = "ChatGPT 앱 감시 (이미지/채팅): 켜짐"
-            watcherState = .on
-        } else {
-            watcherTitle = "ChatGPT 앱 감시 (접근성 권한 필요)"
-            watcherState = .mixed
+        for (watcher, name) in [(DesktopAppWatcher.claude, "Claude 앱 감시 (클라우드/채팅)"),
+                                (DesktopAppWatcher.chatGPT, "ChatGPT 앱 감시 (이미지/채팅)")] {
+            let item = NSMenuItem(title: name, action: #selector(contextToggleDesktopWatcher(_:)), keyEquivalent: "")
+            if !UserPreferencesStore.shared.isDesktopWatcherEnabled(tool: watcher.tool) {
+                item.title += ": 꺼짐"
+                item.state = .off
+            } else if AXIsProcessTrusted() {
+                item.title += ": 켜짐"
+                item.state = .on
+            } else {
+                item.title += ": 접근성 권한 필요"
+                item.state = .mixed
+            }
+            item.representedObject = watcher
+            item.target = self
+            submenu.addItem(item)
         }
-        let watcherItem = NSMenuItem(
-            title: watcherTitle,
-            action: #selector(contextToggleChatGPTDesktopWatcher),
+
+        let diagnosticsItem = NSMenuItem(
+            title: "Claude 인식 진단 파일 저장",
+            action: #selector(contextSaveClaudeDiagnostics),
             keyEquivalent: ""
         )
-        watcherItem.state = watcherState
-        watcherItem.target = self
-        submenu.addItem(watcherItem)
+        diagnosticsItem.target = self
+        submenu.addItem(diagnosticsItem)
 
         submenu.addItem(.separator())
 
@@ -771,11 +791,12 @@ public final class OverlayView: NSView {
         delegate?.overlayViewDidChangeActiveCharacters()
     }
 
-    @objc private func contextToggleChatGPTDesktopWatcher() {
-        let enabled = UserPreferencesStore.shared.isChatGPTDesktopWatcherEnabled
+    @objc private func contextToggleDesktopWatcher(_ sender: NSMenuItem) {
+        guard let watcher = sender.representedObject as? DesktopAppWatcher else { return }
+        let enabled = UserPreferencesStore.shared.isDesktopWatcherEnabled(tool: watcher.tool)
         let trusted = AXIsProcessTrusted()
         if enabled && !trusted {
-            ChatGPTDesktopWatcher.shared.requestAccessibilityPermissionIfNeeded(promptUser: true)
+            watcher.requestAccessibilityPermissionIfNeeded(promptUser: true)
             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
                 NSWorkspace.shared.open(url)
             }
@@ -783,12 +804,20 @@ public final class OverlayView: NSView {
             return
         }
 
-        let next = !enabled
-        UserPreferencesStore.shared.setChatGPTDesktopWatcherEnabled(next)
-        if next && !trusted {
-            ChatGPTDesktopWatcher.shared.requestAccessibilityPermissionIfNeeded(promptUser: true)
+        UserPreferencesStore.shared.setDesktopWatcherEnabled(!enabled, tool: watcher.tool)
+        if !enabled && !trusted {
+            watcher.requestAccessibilityPermissionIfNeeded(promptUser: true)
         }
         delegate?.overlayViewDidChangeActiveCharacters()
+    }
+
+    @objc private func contextSaveClaudeDiagnostics() {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/ChiikawaDesktop")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("claude-ui.txt")
+        DesktopAppWatcher.claude.writeDiagnostics(to: file) { ok in
+            if ok { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        }
     }
 
     @objc private func contextOpenChatGPTExtensionFolder() {

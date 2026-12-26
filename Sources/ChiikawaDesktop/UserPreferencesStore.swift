@@ -126,17 +126,19 @@ public final class UserPreferencesStore {
         return nil
     }
 
-    // MARK: - ChatGPT Desktop Accessibility Watcher
+    // MARK: - Desktop App Accessibility Watchers
 
-    public var isChatGPTDesktopWatcherEnabled: Bool {
-        if UserDefaults.standard.object(forKey: chatGPTDesktopWatcherEnabledKey) == nil {
-            return true
-        }
-        return UserDefaults.standard.bool(forKey: chatGPTDesktopWatcherEnabledKey)
+    private func desktopWatcherKey(_ tool: String) -> String {
+        tool == "chatgpt" ? chatGPTDesktopWatcherEnabledKey : "ChiikawaDesktop.DesktopWatcherEnabled.\(tool)"
     }
 
-    public func setChatGPTDesktopWatcherEnabled(_ enabled: Bool) {
-        UserDefaults.standard.set(enabled, forKey: chatGPTDesktopWatcherEnabledKey)
+    public func isDesktopWatcherEnabled(tool: String) -> Bool {
+        let key = desktopWatcherKey(tool)
+        return UserDefaults.standard.object(forKey: key) == nil || UserDefaults.standard.bool(forKey: key)
+    }
+
+    public func setDesktopWatcherEnabled(_ enabled: Bool, tool: String) {
+        UserDefaults.standard.set(enabled, forKey: desktopWatcherKey(tool))
     }
 
     public var hasAskedAXForChatGPT: Bool {

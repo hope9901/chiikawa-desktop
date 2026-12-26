@@ -8,6 +8,8 @@ on:
     branches: [v2, claude/exciting-bell-twnva3]
     paths:
       - "Windows/ChiikawaDesktopWin/Agent*.cs"
+      - "Sources/ChiikawaDesktop/DesktopAppWatcher.swift"
+      - "Tests/ClaudeWatcher/**"
       - "Windows/ClaudeLinkTest/**"
       - "integrations/claude-code/**"
       - ".github/workflows/claude-link-test.yml"
@@ -49,3 +51,12 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code@latest
       - shell: pwsh
         run: ./Windows/ClaudeLinkTest/test-hooks.ps1
+
+  mac-watcher:
+    name: Claude app on screen moves the character (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: ARCHS=arm64 ./build_app.sh
+      - run: ./Tests/ClaudeWatcher/run.sh

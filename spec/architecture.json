@@ -130,9 +130,9 @@
       "responsibility": "Lightweight localhost-only HTTP server (127.0.0.1:47621) receiving AI tool lifecycle events (working, complete, wait, limit, clear) from Claude Code hooks, Antigravity hooks, Codex/ChatGPT hooks/extension, or the Chiikawa MCP server and routing them to the mapped character, plus POST /app/wake to re-summon default characters when re-launching a resting Windows instance."
     },
     {
-      "name": "ChatGPTDesktopWatcher",
-      "file": "ChatGPTDesktopWatcher",
-      "responsibility": "macOS-only low-resource Accessibility (AXUIElement) observer for ChatGPT.app (com.openai.codex / com.openai.chat). Polls every 1.2s on a utility background queue with reverse-order bounded traversal (max 260 nodes, 2 windows, 0.25s AX timeout), enables Electron AXManualAccessibility once per PID, skips work at 0% CPU when disabled/untrusted/hidden/asleep, and emits debounced working/complete events for text and image generation."
+      "name": "DesktopAppWatcher",
+      "file": "DesktopAppWatcher",
+      "responsibility": "macOS-only low-resource Accessibility (AXUIElement) observer for ChatGPT.app (com.openai.codex / com.openai.chat) and Claude.app (com.anthropic.claudefordesktop: cloud sessions and chats, which cannot reach the local bridge through hooks). Polls every 1.2s on a utility background queue with reverse-order bounded traversal (max 260 nodes for ChatGPT, 1200 for Claude, 2 windows, 0.25s AX timeout), enables Electron AXManualAccessibility once per PID, skips work at 0% CPU when disabled/untrusted/hidden/asleep, and emits debounced working/complete events for text and image generation."
     }
   ],
   "dataModels": {
