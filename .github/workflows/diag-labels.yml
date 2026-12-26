@@ -1,0 +1,17 @@
+name: Diagnose Claude labels (temporary)
+on:
+  push:
+    branches: [claude/exciting-bell-twnva3]
+    paths: [".github/diag/**", ".github/workflows/diag-labels.yml"]
+jobs:
+  labels:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install --cask claude
+      - run: python3 .github/diag/labels.py /Applications/Claude.app | cut -c1-420
+      - name: Accessibility available on this runner?
+        run: |
+          open -a Claude; sleep 12
+          osascript -e 'tell application "System Events" to tell process "Claude" to get {role, name} of every window' || true
